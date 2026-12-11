@@ -3827,3 +3827,291 @@ body {
 }
 .rec-cost-tag { font-size: 0.82rem; font-weight: 800; color: var(--brand-primary); }
 .rec-card-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+
+/* ==================== PHASE 20: SPACIOUS STUDIO UI/UX ARCHITECTURE ==================== */
+:root {
+  --studio-gap: 1.75rem;
+  --card-pad: clamp(1.35rem, 2.5vw, 2.15rem);
+}
+
+.container {
+  width: min(1360px, 92vw) !important;
+}
+
+/* 1. Decluttered, Single-Row Executive Header */
+.site-header .header-inner {
+  min-height: 68px;
+  gap: 1rem;
+  flex-wrap: nowrap;
+}
+
+.site-header .main-nav {
+  display: none !important;
+}
+
+.brand-subtitle {
+  font-size: 0.72rem;
+  opacity: 0.78;
+}
+
+/* 2. Sticky Studio Stage Switcher Bar */
+.studio-stage-bar {
+  position: sticky;
+  top: 68px;
+  z-index: 84;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-color);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+  padding: 0.65rem 0;
+  margin-bottom: 1.75rem;
+}
+
+.studio-stage-inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.studio-stage-pills {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0.2rem 0;
+}
+
+.studio-stage-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.studio-stage-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 0.55rem 1.05rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-page);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.studio-stage-btn:hover {
+  border-color: var(--brand-primary);
+  color: var(--text-primary);
+}
+
+.studio-stage-btn.is-active {
+  background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 6px 16px -3px rgba(15, 118, 110, 0.42);
+}
+
+[data-theme="dark"] .studio-stage-btn.is-active {
+  background: linear-gradient(135deg, #14b8a6 0%, #2dd4bf 100%);
+  color: #042f2e;
+}
+
+.studio-stage-hint {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* 3. Spacious Section Rhythm & Card Padding */
+main > section:not(.hero-section) {
+  padding-top: 0.75rem !important;
+  padding-bottom: 2.75rem !important;
+}
+
+.card,
+.planner-card,
+.booking-hub-card,
+.finance-studio-card,
+.visa-advisory-card,
+.companion-hub-card {
+  padding: var(--card-pad) !important;
+  border-radius: 22px !important;
+}
+
+.card-header,
+.booking-hub-header {
+  margin-bottom: 1.5rem !important;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border-color);
+  gap: 1rem;
+}
+
+.card-header p,
+.booking-hub-header p {
+  margin-top: 0.35rem;
+  max-width: 68ch;
+  line-height: 1.55;
+}
+
+/* 4. Uncramped Form Controls & Grids */
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+}
+
+.form-group label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+}
+
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  min-height: 44px;
+  padding: 0.65rem 0.9rem !important;
+  font-size: 0.92rem !important;
+  border-radius: 12px !important;
+}
+
+.booking-search-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)) !important;
+  gap: 1rem !important;
+  margin-bottom: 1.15rem !important;
+}
+
+.booking-search-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding-top: 0.35rem;
+}
+
+/* 5. Spacious Workspace & Full-Width Route Map Studio */
+.workspace-grid {
+  display: grid !important;
+  grid-template-columns: 1.35fr 0.85fr !important;
+  gap: var(--studio-gap) !important;
+  align-items: start;
+}
+
+#map-section {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+  margin-top: 0.5rem;
+}
+
+.leaflet-map-canvas,
+#nomad-map-studio-canvas {
+  height: 490px !important;
+  min-height: 490px !important;
+  border-radius: 18px !important;
+  border: 1px solid var(--border-color);
+}
+
+/* 6. Airy Editorial Card Grids (Discover, Match, Bookings, Companion) */
+.wanderlust-grid,
+#smart-match-grid,
+.booking-results-grid,
+.booking-wallet-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)) !important;
+  gap: 1.5rem !important;
+}
+
+.booking-option-card {
+  padding: 1.25rem !important;
+  border-radius: 16px !important;
+  gap: 0.85rem;
+}
+
+.dest-facts-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)) !important;
+  gap: 0.9rem !important;
+}
+
+.fact-tile {
+  padding: 0.95rem 1.05rem !important;
+  border-radius: 14px !important;
+}
+
+/* 7. Clean Studio View Visibility Rules (Zero DOM Deletion) */
+body[data-studio-view="studio"] #wanderlust-section,
+body[data-studio-view="studio"] #smart-match-section,
+body[data-studio-view="studio"] #compare-section,
+body[data-studio-view="studio"] #comparison-section,
+body[data-studio-view="studio"] #booking-section,
+body[data-studio-view="studio"] #bookings-section,
+body[data-studio-view="studio"] #finance-command-section,
+body[data-studio-view="studio"] #visa-advisory-section,
+body[data-studio-view="studio"] #companion-hub-section {
+  display: none !important;
+}
+
+body[data-studio-view="discover"] #workspace,
+body[data-studio-view="discover"] #map-section,
+body[data-studio-view="discover"] #booking-section,
+body[data-studio-view="discover"] #bookings-section,
+body[data-studio-view="discover"] #finance-command-section,
+body[data-studio-view="discover"] #visa-advisory-section,
+body[data-studio-view="discover"] #companion-hub-section {
+  display: none !important;
+}
+
+body[data-studio-view="bookings"] #workspace,
+body[data-studio-view="bookings"] #map-section,
+body[data-studio-view="bookings"] #wanderlust-section,
+body[data-studio-view="bookings"] #smart-match-section,
+body[data-studio-view="bookings"] #compare-section,
+body[data-studio-view="bookings"] #comparison-section,
+body[data-studio-view="bookings"] #finance-command-section,
+body[data-studio-view="bookings"] #visa-advisory-section,
+body[data-studio-view="bookings"] #companion-hub-section {
+  display: none !important;
+}
+
+body[data-studio-view="toolkit"] #workspace,
+body[data-studio-view="toolkit"] #map-section,
+body[data-studio-view="toolkit"] #wanderlust-section,
+body[data-studio-view="toolkit"] #smart-match-section,
+body[data-studio-view="toolkit"] #compare-section,
+body[data-studio-view="toolkit"] #comparison-section,
+body[data-studio-view="toolkit"] #booking-section,
+body[data-studio-view="toolkit"] #bookings-section {
+  display: none !important;
+}
+
+@media (max-width: 1024px) {
+  .workspace-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .studio-stage-bar {
+    top: 60px;
+    padding: 0.5rem 0;
+  }
+  .studio-stage-hint {
+    display: none;
+  }
+  .leaflet-map-canvas,
+  #nomad-map-studio-canvas {
+    height: 340px !important;
+    min-height: 340px !important;
+  }
+  .wanderlust-grid,
+  #smart-match-grid,
+  .booking-results-grid,
+  .booking-wallet-grid {
+    grid-template-columns: 1fr !important;
+  }
+}

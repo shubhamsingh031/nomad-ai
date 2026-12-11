@@ -5000,3 +5000,85 @@ function initWanderlustFeed() {
   loadFreshExplore({ mood: "all" });
   runSmartMatch();
 })();
+
+// PHASE 20: STUDIO VIEW ROUTER & SPATIAL WORKSPACE CONTROLLER
+(function initStudioStageArchitecture() {
+  if (window.__nomadStudioArchitectureLoaded) return;
+  window.__nomadStudioArchitectureLoaded = true;
+
+  const stageHints = {
+    studio: "Trip Architect, Day-by-Day Timeline & Full-Width Route Map Studio",
+    discover: "Explore Fresh Escapes, Smart Matchmaker & Side-by-Side Comparison",
+    bookings: "Simulated Flight, Rail & Hotel Search + Digital E-Ticket Wallet",
+    toolkit: "Budget Burn-Rate, Live FX, Visa Advisory, Packing, Phrasebook & Group Split",
+    all: "Showing all NOMAD AI modules in continuous scroll mode",
+  };
+
+  function setStudioStage(stageName, scrollTargetId = null) {
+    const valid = stageHints[stageName] ? stageName : "studio";
+    document.body.setAttribute("data-studio-view", valid);
+
+    document.querySelectorAll(".studio-stage-btn").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.stage === valid);
+    });
+
+    const hintEl = document.getElementById("studio-stage-hint");
+    if (hintEl) hintEl.textContent = stageHints[valid];
+
+    if (valid === "studio" || valid === "all") {
+      setTimeout(() => window.dispatchEvent(new Event("resize")), 120);
+    }
+
+    if (scrollTargetId) {
+      setTimeout(() => {
+        document.getElementById(scrollTargetId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 60);
+    }
+  }
+
+  // Click handler for Studio Stage Bar pills
+  document.getElementById("studio-stage-bar")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-stage]");
+    if (!btn) return;
+    setStudioStage(btn.dataset.stage, "studio-stage-bar");
+  });
+
+  // Automatically switch to the right Studio View when user clicks any anchor link or mobile dock icon
+  document.addEventListener("click", (e) => {
+    const link = e.target.closest('a[href^="#"], [data-target]');
+    if (!link) return;
+    const raw = (link.getAttribute("href") || link.dataset.target || "").replace("#", "");
+    if (!raw) return;
+
+    if (["workspace", "map-section"].includes(raw)) {
+      setStudioStage("studio", raw);
+    } else if (["wanderlust-section", "smart-match-section", "compare-section", "comparison-section"].includes(raw)) {
+      setStudioStage("discover", raw);
+    } else if (["booking-section", "bookings-section"].includes(raw)) {
+      setStudioStage("bookings", raw);
+    } else if (["finance-command-section", "visa-advisory-section", "companion-hub-section"].includes(raw)) {
+      setStudioStage("toolkit", raw);
+    }
+  }, true);
+
+  // Switch automatically to Trip & Map Studio whenever a new trip is generated or loaded
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async function (...args) {
+    const res = await origFetch(...args);
+    try {
+      const url = typeof args[0] === "string" ? args[0] : args[0]?.url || "";
+      if (res.ok && url.includes("/api/trips") && !url.includes("/map") && !url.includes("/finance-summary")) {
+        const current = document.body.getAttribute("data-studio-view");
+        if (current && current !== "studio" && current !== "all") {
+          setStudioStage("studio", "workspace");
+        } else {
+          setTimeout(() => window.dispatchEvent(new Event("resize")), 150);
+        }
+      }
+    } catch {}
+    return res;
+  };
+
+  // Start in clean, uncluttered Trip & Map Studio view
+  setStudioStage("studio");
+})();
