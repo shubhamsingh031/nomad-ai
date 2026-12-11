@@ -1,4 +1,4 @@
-﻿"""
+"""
 NOMAD AI — Destination Guide & Photo Gallery Service
 Fetches structured place insights via Gemini AI and real travel photography
 from Wikimedia Commons (no extra API keys required).
@@ -174,3 +174,130 @@ def get_destination_guide(destination: str) -> dict[str, Any]:
 
     _GUIDE_CACHE[cache_key] = guide_data
     return guide_data
+
+import random
+from concurrent.futures import ThreadPoolExecutor
+
+_FEATURED_CACHE: dict[str, list[dict[str, Any]]] = {}
+
+
+class AIFeaturedEscape(BaseModel):
+    destination: str = Field(description="City/region and country, e.g., Pokhara, Nepal.")
+    region: str = Field(description="Geographic region, e.g., Himalayas, South Asia.")
+    mood: str = Field(description="Must be one of: peaks, culture, coastal.")
+    season: str = Field(description="Best travel months, e.g., Oct - Nov & Mar - Apr.")
+    budget_tag: str = Field(description="Compact estimate tag, e.g., From $850 / 5d or From ₹28,000 / 4d.")
+    days: int = Field(description="Suggested trip duration between 3 and 7 days.")
+    budget: float = Field(description="Numeric total budget matching budget_tag.")
+    currency: str = Field(description="Must be one of: USD, INR, EUR, GBP.")
+    style: str = Field(description="Must be one of: balanced, budget, cultural, adventure, luxury.")
+    origin: str = Field(description="Logical major departure hub city, e.g., New Delhi, London, Tokyo.")
+    hook: str = Field(description="Evocative 1-2 sentence travel hook highlighting scenery, food, and vibe.")
+    prompt: str = Field(description="Detailed 1-sentence AI trip prompt ready for itinerary generation.")
+    photo_query: str = Field(description="Specific iconic landmark or landscape search term for Wikimedia Commons.")
+
+
+class AIFeaturedEscapesResponse(BaseModel):
+    escapes: list[AIFeaturedEscape] = Field(description="Exactly 6 diverse travel destinations.")
+
+
+def _attach_single_photo(escape_item: dict[str, Any]) -> dict[str, Any]:
+    photos = _fetch_wikimedia_photos(
+        queries=[escape_item.get("photo_query", ""), escape_item.get("destination", "")],
+        destination=escape_item.get("destination", ""),
+        max_photos=1,
+    )
+    escape_item["image"] = photos[0]["thumb_url"] if photos else ""
+    return escape_item
+
+
+def get_featured_escapes(mood: str = "all", refresh: bool = False) -> dict[str, Any]:
+    normalized_mood = mood.strip().lower() if mood else "all"
+    if normalized_mood not in {"all", "peaks", "culture", "coastal"}:
+        normalized_mood = "all"
+
+    if not refresh and normalized_mood in _FEATURED_CACHE:
+        return {"mood": normalized_mood, "ai_source": "gemini-cached", "escapes": _FEATURED_CACHE[normalized_mood]}
+
+    mood_directives = {
+        "all": "Include a balanced global mix: 2 mountain/nature escapes (mood='peaks'), 2 historic/culinary cities (mood='culture'), and 2 coastal/island getaways (mood='coastal').",
+        "peaks": "Focus exclusively on dramatic mountain ranges, alpine valleys, highland treks, or fjords. Set mood='peaks' for all 6.",
+        "culture": "Focus exclusively on historic cities, ancient architecture, street-food capitals, and heritage hubs. Set mood='culture' for all 6.",
+        "coastal": "Focus exclusively on dramatic coastlines, turquoise islands, and cliffside seaside towns. Set mood='coastal' for all 6.",
+    }
+    angle = random.choice([
+        "Mix iconic bucket-list wonders with underrated regional gems across Asia, Europe, and the Americas.",
+        "Highlight photogenic seasonal escapes, scenic rail journeys, and unforgettable local food scenes.",
+        "Include destinations across South Asia, East Asia, the Mediterranean, Northern Europe, and Latin America.",
+    ])
+
+    prompt_text = (
+        "Curate 6 inspiring, distinct travel destinations for a travel discovery feed. "
+        f"{mood_directives[normalized_mood]} {angle} "
+        "Ensure all 6 destinations are different countries or distinct regions with realistic budgets."
+    )
+
+    try:
+        parsed, model_used = _generate_structured(
+            prompt_text=prompt_text,
+            response_schema=AIFeaturedEscapesResponse,
+            temperature=0.85,
+        )
+        raw_items = [item.model_dump() for item in parsed.escapes[:6]]
+        ai_source = "gemini"
+    except AIServiceError:
+        model_used = "fallback"
+        ai_source = "fallback"
+        raw_items = [
+            {
+                "destination": "Pokhara & Kathmandu, Nepal",
+                "region": "Himalayas, South Asia",
+                "mood": "peaks",
+                "season": "Oct – Nov & Mar – Apr",
+                "budget_tag": "From ₹35,000 / 5d",
+                "days": 5,
+                "budget": 35000,
+                "currency": "INR",
+                "style": "adventure",
+                "origin": "New Delhi",
+                "hook": "Golden stupas in Kathmandu, tranquil Phewa Lake reflections, and sunrise panoramas over the Annapurna range.",
+                "prompt": "Kathmandu heritage squares, Pokhara lakeside sunrise, Sarangkot Himalayan viewpoint, and local momo walks.",
+                "photo_query": "Phewa Lake Pokhara Annapurna Nepal",
+            },
+            {
+                "destination": "Kyoto, Japan",
+                "region": "Kansai, Japan",
+                "mood": "culture",
+                "season": "Mar – May & Oct – Nov",
+                "budget_tag": "From $950 / 4d",
+                "days": 4,
+                "budget": 950,
+                "currency": "USD",
+                "style": "cultural",
+                "origin": "Tokyo",
+                "hook": "Vermilion torii gates at dawn, mossy Zen gardens in Arashiyama, and lantern-lit alleyways in historic Gion.",
+                "prompt": "Fushimi Inari sunrise walk, Arashiyama bamboo grove, Nishiki Market tasting tour, and Gion evening stroll.",
+                "photo_query": "Fushimi Inari Taisha Kyoto",
+            },
+            {
+                "destination": "Amalfi Coast, Italy",
+                "region": "Campania, Italy",
+                "mood": "coastal",
+                "season": "May – Jun & Sep – Oct",
+                "budget_tag": "From €1,350 / 4d",
+                "days": 4,
+                "budget": 1350,
+                "currency": "EUR",
+                "style": "luxury",
+                "origin": "Rome",
+                "hook": "Pastel cliffside villages tumbling into sapphire Tyrrhenian coves, terraced lemon groves, and sunset coastal ferries.",
+                "prompt": "Positano cliffside walks, Ravello villa gardens, coastal ferry hop, and fresh Mediterranean seafood.",
+                "photo_query": "Positano Amalfi Coast panorama",
+            },
+        ]
+
+    with ThreadPoolExecutor(max_workers=6) as executor:
+        enriched = list(executor.map(_attach_single_photo, raw_items))
+
+    _FEATURED_CACHE[normalized_mood] = enriched
+    return {"mood": normalized_mood, "ai_source": ai_source, "model_used": model_used, "escapes": enriched}

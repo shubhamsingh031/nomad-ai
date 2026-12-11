@@ -618,3 +618,8 @@ def get_destination_guide_endpoint(destination: str) -> dict:
             detail="Destination query must be at least 2 characters.",
         )
     return destination_service.get_destination_guide(cleaned)
+
+@app.get("/api/destinations/featured", tags=["Destination Guide"])
+def get_featured_escapes_endpoint(mood: str = "all", refresh: bool = False) -> dict:
+    """Returns 6 AI-curated travel escape postcards with live Wikimedia photos."""
+    return destination_service.get_featured_escapes(mood=mood, refresh=refresh)

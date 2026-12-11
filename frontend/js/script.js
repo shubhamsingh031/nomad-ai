@@ -2364,167 +2364,47 @@ async function loadDestinationGuide(destination) {
 }
 
 // --------------------------------------------------------------------------
-// 14. CURATED WANDERLUST POSTCARD FEED (EDITORIAL BROWSING)
+// 14. AI-POWERED WANDERLUST POSTCARD FEED (DYNAMIC GEMINI DISCOVERY)
 // --------------------------------------------------------------------------
-const WANDERLUST_ESCAPES = [
-  {
-    destination: "Nepal",
-    region: "Himalayas, South Asia",
-    mood: "peaks",
-    season: "Oct – Nov & Mar – Apr",
-    budgetTag: "From ₹35,000 / 5d",
-    days: 5,
-    budget: 35000,
-    currency: "INR",
-    style: "adventure",
-    origin: "New Delhi",
-    image: "https://commons.wikimedia.org/wiki/Special:FilePath/Mount_Everest_as_seen_from_Drukair2_PLW_edit.jpg?width=800",
-    hook: "Golden stupas in Kathmandu, tranquil Phewa Lake in Pokhara, and sunrise panoramas over snow-crowned eight-thousanders.",
-    prompt: "Kathmandu heritage squares, Pokhara lakeside sunrise, Himalayan viewpoints, and local momo food walks."
-  },
-  {
-    destination: "Kyoto, Japan",
-    region: "Kansai, Japan",
-    mood: "culture",
-    season: "Mar – May & Oct – Nov",
-    budgetTag: "From $900 / 4d",
-    days: 4,
-    budget: 900,
-    currency: "USD",
-    style: "cultural",
-    origin: "Tokyo",
-    image: "https://commons.wikimedia.org/wiki/Special:FilePath/Fushimi_Inari_Taisha_shrine_in_Kyoto,_Japan.jpg?width=800",
-    hook: "Vermilion torii tunnels at dawn, mossy Zen gardens in Arashiyama, and lantern-lit alleyways in historic Gion.",
-    prompt: "Fushimi Inari at sunrise, Arashiyama bamboo grove, Nishiki Market tasting tour, and tea ceremony."
-  },
-  {
-    destination: "Amalfi Coast, Italy",
-    region: "Campania, Italy",
-    mood: "coastal",
-    season: "May – Jun & Sep – Oct",
-    budgetTag: "From €1,350 / 4d",
-    days: 4,
-    budget: 1350,
-    currency: "EUR",
-    style: "luxury",
-    origin: "Rome",
-    image: "https://commons.wikimedia.org/wiki/Special:FilePath/Positano_panorama.jpg?width=800",
-    hook: "Pastel cliffside villages tumbling into sapphire Tyrrhenian coves, lemon groves, and sunset coastal ferries.",
-    prompt: "Positano cliffside walks, Ravello garden villas, boat hop to Capri, and fresh coastal seafood."
-  },
-  {
-    destination: "Jaipur, India",
-    region: "Rajasthan, India",
-    mood: "culture",
-    season: "Oct – Mar",
-    budgetTag: "From ₹15,000 / 3d",
-    days: 3,
-    budget: 15000,
-    currency: "INR",
-    style: "cultural",
-    origin: "New Delhi",
-    image: "https://commons.wikimedia.org/wiki/Special:FilePath/Hawa_Mahal_2011.jpg?width=800",
-    hook: "Honeycomb sandstone palaces, hilltop Amber Fort ramparts, block-print ateliers, and saffron lassi in the Pink City.",
-    prompt: "Amber Fort morning tour, Hawa Mahal heritage walk, Johari Bazaar crafts, and Rajasthani thali dinner."
-  },
-  {
-    destination: "Swiss Alps, Switzerland",
-    region: "Valais & Bernese Oberland",
-    mood: "peaks",
-    season: "Jun – Sep & Dec – Mar",
-    budgetTag: "From €1,800 / 5d",
-    days: 5,
-    budget: 1800,
-    currency: "EUR",
-    style: "adventure",
-    origin: "Zurich",
-    image: "https://commons.wikimedia.org/wiki/Special:FilePath/Matterhorn_from_Domh%C3%BCtte_-_2.jpg?width=800",
-    hook: "Cogwheel railways climbing past glacier waterfalls, alpine wildflower trails, and fondue evenings beneath the Matterhorn.",
-    prompt: "Zermatt Matterhorn viewpoints, scenic Glacier Express rail leg, Lauterbrunnen valley waterfalls, and alpine hikes."
-  },
-  {
-    destination: "Bali, Indonesia",
-    region: "Lesser Sunda Islands",
-    mood: "coastal",
-    season: "Apr – Oct",
-    budgetTag: "From $750 / 5d",
-    days: 5,
-    budget: 750,
-    currency: "USD",
-    style: "balanced",
-    origin: "Singapore",
-    image: "https://commons.wikimedia.org/wiki/Special:FilePath/Ulun_Danu_Beratan_Temple_in_Bali,_Indonesia.jpg?width=800",
-    hook: "Emerald Ubud rice terraces, mist-draped lake temples, Uluwatu cliff sunsets, and tropical surf coves.",
-    prompt: "Ubud Tegallalang rice terraces, Tirta Empul temple, Uluwatu cliff sunset, and Nusa Penida coastal day trip."
-  },
-  {
-    destination: "Hampi, India",
-    region: "Karnataka, India",
-    mood: "culture",
-    season: "Oct – Feb",
-    budgetTag: "From ₹8,000 / 3d",
-    days: 3,
-    budget: 8000,
-    currency: "INR",
-    style: "adventure",
-    origin: "Bengaluru",
-    image: "https://commons.wikimedia.org/wiki/Special:FilePath/Stone_chariot_at_Vittala_temple_in_Hampi.jpg?width=800",
-    hook: "Surreal granite boulder valleys, 14th-century Vijayanagara stone chariots, and coracle rides across the Tungabhadra.",
-    prompt: "Vittala Temple stone chariot, Matanga Hill sunrise trek, Virupaksha Bazaar, and Tungabhadra coracle crossing."
-  },
-  {
-    destination: "Iceland",
-    region: "North Atlantic",
-    mood: "peaks",
-    season: "Jun – Aug & Sep – Mar",
-    budgetTag: "From $1,650 / 5d",
-    days: 5,
-    budget: 1650,
-    currency: "USD",
-    style: "adventure",
-    origin: "London",
-    image: "https://commons.wikimedia.org/wiki/Special:FilePath/Kirkjufell_and_Kirkjufellsfoss.jpg?width=800",
-    hook: "Black-sand basalt beaches, steaming geothermal lagoons, thundering waterfalls, and aurora-lit volcanic horizons.",
-    prompt: "Golden Circle geysers, Reynisfjara black sand beach, Skogafoss waterfall, and geothermal lagoon soak."
-  }
-];
+let currentWanderlustMood = "all";
+let currentWanderlustItems = [];
 
-function renderWanderlustGrid(mood = "all") {
+function renderWanderlustSkeletons(count = 6) {
   const grid = document.getElementById("wanderlust-grid");
   if (!grid) return;
+  grid.innerHTML = Array.from({ length: count })
+    .map(() => `<div class="postcard-skeleton" aria-hidden="true"></div>`)
+    .join("");
+}
 
-  const filtered =
-    mood === "all"
-      ? WANDERLUST_ESCAPES
-      : WANDERLUST_ESCAPES.filter((item) => item.mood === mood);
+function renderWanderlustCards(escapes) {
+  const grid = document.getElementById("wanderlust-grid");
+  if (!grid) return;
+  currentWanderlustItems = Array.isArray(escapes) ? escapes : [];
 
-  grid.innerHTML = filtered
+  if (currentWanderlustItems.length === 0) {
+    grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;"><p>Click <strong>Refresh AI Picks</strong> to load live Gemini destination recommendations.</p></div>`;
+    return;
+  }
+
+  grid.innerHTML = currentWanderlustItems
     .map(
       (item, idx) => `
       <article class="postcard">
         <div class="postcard-media">
-          <span class="postcard-region-pill">${escapeGuideHtml(item.region)}</span>
-          <span class="postcard-season-pill">Best: ${escapeGuideHtml(item.season)}</span>
-          <img
-            src="${escapeGuideHtml(item.image)}"
-            alt="${escapeGuideHtml(item.destination)}"
-            loading="lazy"
-            onerror="this.style.display='none'"
-          />
+          <span class="postcard-region-pill">${escapeGuideHtml(item.region || "Featured")}</span>
+          <span class="postcard-season-pill">Best: ${escapeGuideHtml(item.season || "Year-round")}</span>
+          ${item.image ? `<img src="${escapeGuideHtml(item.image)}" alt="${escapeGuideHtml(item.destination)}" loading="lazy" onerror="this.style.display='none'" />` : ""}
         </div>
         <div class="postcard-body">
           <div class="postcard-title-row">
             <h3>${escapeGuideHtml(item.destination)}</h3>
-            <span class="postcard-budget-tag">${escapeGuideHtml(item.budgetTag)}</span>
+            <span class="postcard-budget-tag">${escapeGuideHtml(item.budget_tag || "")}</span>
           </div>
-          <p class="postcard-hook">${escapeGuideHtml(item.hook)}</p>
+          <p class="postcard-hook">${escapeGuideHtml(item.hook || "")}</p>
           <div class="postcard-actions">
-            <button type="button" class="btn btn-secondary btn-sm" data-explore-dest="${escapeGuideHtml(item.destination)}">
-              Explore Guide
-            </button>
-            <button type="button" class="btn btn-primary btn-sm" data-plan-idx="${idx}" data-plan-mood="${escapeGuideHtml(mood)}">
-              Plan Trip
-            </button>
+            <button type="button" class="btn btn-secondary btn-sm" data-explore-dest="${escapeGuideHtml(item.destination)}">Explore Guide</button>
+            <button type="button" class="btn btn-primary btn-sm" data-plan-idx="${idx}">Plan Trip</button>
           </div>
         </div>
       </article>
@@ -2533,19 +2413,50 @@ function renderWanderlustGrid(mood = "all") {
     .join("");
 }
 
+async function loadFeaturedEscapes(mood = "all", forceRefresh = false) {
+  currentWanderlustMood = mood;
+  const refreshBtn = document.getElementById("refresh-escapes-btn");
+  if (refreshBtn) {
+    refreshBtn.disabled = true;
+    refreshBtn.textContent = "Curating AI Picks...";
+  }
+  renderWanderlustSkeletons(6);
+
+  try {
+    const query = `/destinations/featured?mood=${encodeURIComponent(mood)}&refresh=${forceRefresh ? "true" : "false"}`;
+    const data = await apiRequest(query, { method: "GET" });
+    appState.backendOnline = true;
+    updateBackendStatusPill();
+    renderWanderlustCards(data.escapes || []);
+    if (forceRefresh) showToast("Generated fresh AI travel escapes!", "success");
+  } catch {
+    renderWanderlustCards([]);
+  } finally {
+    if (refreshBtn) {
+      refreshBtn.disabled = false;
+      refreshBtn.textContent = "Refresh AI Picks";
+    }
+  }
+}
+
 function initWanderlustFeed() {
   const filtersEl = document.getElementById("wanderlust-filters");
   const gridEl = document.getElementById("wanderlust-grid");
+  const refreshBtn = document.getElementById("refresh-escapes-btn");
   if (!gridEl) return;
 
-  renderWanderlustGrid("all");
+  loadFeaturedEscapes("all", false);
 
   filtersEl?.addEventListener("click", (event) => {
     const btn = event.target.closest("[data-mood]");
     if (!btn) return;
     filtersEl.querySelectorAll(".mood-pill").forEach((pill) => pill.classList.remove("is-active"));
     btn.classList.add("is-active");
-    renderWanderlustGrid(btn.dataset.mood || "all");
+    loadFeaturedEscapes(btn.dataset.mood || "all", false);
+  });
+
+  refreshBtn?.addEventListener("click", () => {
+    loadFeaturedEscapes(currentWanderlustMood, true);
   });
 
   gridEl.addEventListener("click", async (event) => {
@@ -2559,23 +2470,16 @@ function initWanderlustFeed() {
 
     const planBtn = event.target.closest("[data-plan-idx]");
     if (planBtn) {
-      const mood = planBtn.dataset.planMood || "all";
-      const list =
-        mood === "all"
-          ? WANDERLUST_ESCAPES
-          : WANDERLUST_ESCAPES.filter((item) => item.mood === mood);
-      const item = list[Number(planBtn.dataset.planIdx)];
+      const item = currentWanderlustItems[Number(planBtn.dataset.planIdx)];
       if (!item) return;
-
-      if (elements.origin) elements.origin.value = item.origin;
+      if (elements.origin && item.origin) elements.origin.value = item.origin;
       if (elements.destination) elements.destination.value = item.destination;
-      if (elements.duration) elements.duration.value = String(item.days);
-      if (elements.budget) elements.budget.value = String(item.budget);
-      if (elements.currency) elements.currency.value = item.currency;
-      if (elements.travelStyle) elements.travelStyle.value = item.style;
-      if (elements.tripPrompt) elements.tripPrompt.value = item.prompt;
-
-      showFormStatus(`Loaded ${item.destination} into the Trip Architect — click "Generate with AI" whenever you're ready!`, "success");
+      if (elements.duration && item.days) elements.duration.value = String(item.days);
+      if (elements.budget && item.budget) elements.budget.value = String(item.budget);
+      if (elements.currency && item.currency) elements.currency.value = item.currency;
+      if (elements.travelStyle && item.style) elements.travelStyle.value = item.style;
+      if (elements.tripPrompt && item.prompt) elements.tripPrompt.value = item.prompt;
+      showFormStatus(`Loaded ${item.destination} into the Trip Architect — click "Generate with AI"!`, "success");
       document.getElementById("planner")?.scrollIntoView({ behavior: "smooth" });
     }
   });

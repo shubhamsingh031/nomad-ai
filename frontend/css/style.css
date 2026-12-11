@@ -1434,3 +1434,16 @@ textarea:focus {
     flex-direction: column;
   }
 }
+
+.postcard-skeleton {
+  height: 350px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-color);
+  background: linear-gradient(110deg, var(--bg-surface) 25%, var(--bg-subtle) 45%, var(--bg-surface) 65%);
+  background-size: 200% 100%;
+  animation: nomadShimmer 1.35s ease-in-out infinite;
+}
+@keyframes nomadShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
