@@ -1,3 +1,4 @@
+from typing import List
 """
 NOMAD AI — Pydantic Data Schemas (Phase 6)
 Defines strict validation rules for trips, activities, budgets, AI endpoints,
