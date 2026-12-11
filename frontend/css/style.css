@@ -2857,3 +2857,236 @@ input:focus, select:focus, textarea:focus {
     border: 1px solid rgba(255, 255, 255, 0.15) !important;
   }
 }
+
+/* ==================== PHASE 17: FLUID MULTI-DEVICE RESPONSIVENESS ==================== */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  overflow-x: hidden;
+}
+
+img, svg, video, canvas {
+  max-width: 100%;
+}
+
+.container {
+  width: min(1320px, 92vw);
+  margin-inline: auto;
+}
+
+/* Fluid editorial typography scaling across all screens */
+.card-header h2,
+.booking-hub-header h2 {
+  font-size: clamp(1.3rem, 2.2vw, 1.85rem);
+  line-height: 1.2;
+}
+
+.hero-copy h1 {
+  font-size: clamp(1.85rem, 3.8vw, 3.35rem);
+}
+
+/* Laptop & Compact Desktop Breakpoint (769px - 1220px) */
+@media (max-width: 1220px) {
+  .header-inner {
+    gap: 0.5rem;
+  }
+
+  .main-nav {
+    overflow-x: auto;
+    max-width: 48vw;
+    scrollbar-width: none;
+  }
+
+  .main-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .main-nav .nav-link {
+    white-space: nowrap;
+    padding: 0.34rem 0.68rem;
+    font-size: 0.78rem;
+  }
+
+  .hero-grid {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+
+  .booking-search-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Tablet Breakpoint (601px - 900px) */
+@media (max-width: 900px) {
+  .workspace-grid,
+  .compare-grid,
+  .form-row {
+    grid-template-columns: 1fr !important;
+  }
+
+  .booking-results-grid,
+  .booking-wallet-grid,
+  .wanderlust-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .map-studio-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .map-studio-controls {
+    justify-content: space-between;
+  }
+}
+
+/* Mobile Phone Breakpoint (<= 768px) */
+@media (max-width: 768px) {
+  .container {
+    width: 94vw;
+  }
+
+  /* Bottom-sheet style modals on phones for effortless thumb reach */
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal-panel,
+  .checkout-modal-panel {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 88vh;
+    overflow-y: auto;
+    border-radius: 22px 22px 0 0 !important;
+    padding: 1.25rem 1.1rem calc(1.35rem + env(safe-area-inset-bottom, 0px)) !important;
+    margin: 0;
+  }
+
+  /* Companion & Booking tabs horizontal swipe strip */
+  .booking-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 0.3rem;
+    scrollbar-width: none;
+  }
+
+  .booking-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .booking-tab {
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-size: 0.8rem;
+    padding: 0.45rem 0.88rem;
+  }
+
+  .booking-search-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+  }
+
+  .booking-search-grid .form-group:nth-child(2) {
+    grid-column: span 2;
+  }
+
+  .booking-search-actions .btn,
+  .booking-hub-header .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .booking-results-grid,
+  .booking-wallet-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .map-pin-search-row {
+    flex-direction: column;
+  }
+
+  .map-pin-search-row .btn {
+    width: 100%;
+  }
+
+  .leaflet-map-canvas,
+  #nomad-map-studio-canvas {
+    height: 290px !important;
+    min-height: 290px !important;
+  }
+
+  .map-stops-strip {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    gap: 0.6rem;
+    padding-bottom: 0.3rem;
+    scrollbar-width: none;
+  }
+
+  .map-stops-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .map-stop-chip {
+    flex: 0 0 74%;
+    scroll-snap-align: start;
+  }
+
+  /* Copilot drawer fits cleanly above mobile bottom dock */
+  .copilot-fab {
+    bottom: calc(4.85rem + env(safe-area-inset-bottom, 0px));
+    left: 0.75rem;
+    padding: 0.55rem 0.9rem;
+    font-size: 0.78rem;
+  }
+
+  .copilot-drawer {
+    left: 3vw;
+    right: 3vw;
+    width: 94vw;
+    bottom: calc(7.85rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Ultra-Small Phones (<= 400px, e.g., iPhone SE / Galaxy S) */
+@media (max-width: 400px) {
+  .booking-search-grid,
+  .hero-cta-strip,
+  .dest-facts-grid,
+  .budget-stats,
+  .map-telemetry-grid,
+  .eticket-grid-info {
+    grid-template-columns: 1fr !important;
+  }
+
+  .booking-search-grid .form-group:nth-child(2) {
+    grid-column: span 1;
+  }
+
+  .hero-copy h1 {
+    font-size: 1.68rem;
+  }
+
+  .mobile-nav-item span {
+    font-size: 0.6rem;
+  }
+}
+
+/* Accessibility: respect reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
