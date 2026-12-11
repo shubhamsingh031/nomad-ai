@@ -1428,3 +1428,18 @@ def post_smart_match_endpoint(
         seed=payload.seed,
         limit=payload.limit,
     )
+
+
+# ---------------------------------------------------------------------------
+# UPGRADE 1: LIVE DESTINATION WEATHER & GOLDEN-HOUR ENDPOINT
+# ---------------------------------------------------------------------------
+import weather_service
+
+
+@app.get("/api/weather/forecast", tags=["Weather"])
+def get_weather_forecast_endpoint(
+    destination: str = "Kathmandu, Nepal",
+    days: int = 5,
+) -> dict:
+    """Returns 5-day live forecast, rain probability, and golden-hour windows."""
+    return weather_service.get_destination_weather(destination=destination, days=days)

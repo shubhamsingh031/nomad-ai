@@ -4115,3 +4115,110 @@ body[data-studio-view="toolkit"] #bookings-section {
     grid-template-columns: 1fr !important;
   }
 }
+
+/* ==================== UPGRADE 1: LIVE WEATHER & GOLDEN-HOUR STRIP ==================== */
+.workspace-weather-strip {
+  padding: 1rem 1.2rem;
+  margin-bottom: 1.35rem;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-sm);
+}
+
+.weather-strip-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.85rem;
+}
+
+.weather-strip-title {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.weather-strip-title strong {
+  font-size: 0.92rem;
+  color: var(--text-primary);
+}
+
+.weather-astro-pills {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.astro-pill {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 0.24rem 0.65rem;
+  border-radius: 999px;
+  background: var(--bg-warm-soft);
+  color: var(--brand-secondary);
+  border: 1px solid rgba(194, 65, 12, 0.22);
+}
+
+.weather-days-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 0.65rem;
+}
+
+.weather-day-tile {
+  padding: 0.72rem 0.85rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.weather-day-tile.is-rainy {
+  border-color: rgba(2, 132, 199, 0.45);
+  background: rgba(2, 132, 199, 0.07);
+}
+
+.weather-day-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.73rem;
+  font-weight: 800;
+  color: var(--brand-primary);
+}
+
+.weather-badge-code {
+  font-family: monospace;
+  font-size: 0.68rem;
+  padding: 0.1rem 0.38rem;
+  border-radius: 5px;
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.weather-temp-row {
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-temp-row small {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.weather-cond-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}

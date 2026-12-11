@@ -5082,3 +5082,118 @@ function initWanderlustFeed() {
   // Start in clean, uncluttered Trip & Map Studio view
   setStudioStage("studio");
 })();
+
+// UPGRADE 1: LIVE DESTINATION WEATHER & GOLDEN-HOUR STRIP
+(function initDestinationWeatherStrip() {
+  if (window.__nomadWeatherStripLoaded) return;
+  window.__nomadWeatherStripLoaded = true;
+
+  const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const workspaceContainer = document.querySelector("#workspace .container");
+  if (!workspaceContainer) return;
+
+  const stripEl = document.createElement("div");
+  stripEl.id = "workspace-weather-strip";
+  stripEl.className = "workspace-weather-strip";
+  stripEl.innerHTML = `<div class="weather-strip-top"><div class="weather-strip-title"><strong>Loading destination forecast &amp; golden-hour telemetry...</strong></div></div>`;
+
+  const coverBanner = document.getElementById("workspace-cover-banner");
+  const coverDrawer = document.getElementById("cover-picker-drawer");
+  if (coverDrawer && coverDrawer.nextSibling) {
+    workspaceContainer.insertBefore(stripEl, coverDrawer.nextSibling);
+  } else if (coverBanner && coverBanner.nextSibling) {
+    workspaceContainer.insertBefore(stripEl, coverBanner.nextSibling);
+  } else {
+    workspaceContainer.prepend(stripEl);
+  }
+
+  let lastLoadedKey = "";
+
+  async function refreshWeatherStrip(force = false) {
+    const dest = (
+      appState?.trip?.destination ||
+      document.getElementById("destination-input")?.value ||
+      "Kathmandu, Nepal"
+    ).trim();
+    const days = Math.min(5, Math.max(1, Number(appState?.trip?.duration || 5)));
+    const key = `${dest.toLowerCase()}:${days}`;
+    if (!force && key === lastLoadedKey) return;
+    lastLoadedKey = key;
+
+    try {
+      const qs = new URLSearchParams({ destination: dest, days: String(days) });
+      const data = await apiRequest(`/weather/forecast?${qs.toString()}`, { method: "GET" });
+      const dayItems = Array.isArray(data.days) ? data.days : [];
+      const rainyDay = dayItems.find((d) => d.is_rainy);
+
+      const rainActionBtn = rainyDay
+        ? `<button type="button" class="btn btn-secondary btn-sm" data-copilot-rain-day="${rainyDay.trip_day}">Re-Plan Day ${rainyDay.trip_day} for Rain</button>`
+        : "";
+
+      stripEl.innerHTML = `
+        <div class="weather-strip-top">
+          <div class="weather-strip-title">
+            <span class="status-badge is-active">${data.source === "live-meteo" ? "Live Weather" : "Seasonal Forecast"}</span>
+            <strong>${esc(data.resolved_name || dest)}</strong>
+          </div>
+          <div class="weather-astro-pills">
+            <span class="astro-pill">Sunrise ${esc(data.sunrise || "06:15")}</span>
+            <span class="astro-pill">Sunset ${esc(data.sunset || "18:05")}</span>
+            <span class="astro-pill">Golden Hour ${esc(data.golden_hour || "17:15–18:05")}</span>
+            ${rainActionBtn}
+          </div>
+        </div>
+        <div class="weather-days-row">
+          ${dayItems
+            .map(
+              (d) => `
+              <div class="weather-day-tile ${d.is_rainy ? "is-rainy" : ""}">
+                <div class="weather-day-head">
+                  <span>Day ${d.trip_day} · ${esc(d.day_name)}</span>
+                  <span class="weather-badge-code">${esc(d.badge || "SUN")}</span>
+                </div>
+                <div class="weather-temp-row">${d.temp_max_c}&deg;C <small>/ ${d.temp_min_c}&deg;C</small></div>
+                <div class="weather-cond-row">
+                  <span>${esc(d.condition)}</span>
+                  <span>Rain ${d.rain_prob}%</span>
+                </div>
+              </div>`
+            )
+            .join("")}
+        </div>
+      `;
+    } catch {
+      stripEl.innerHTML = `<div class="weather-strip-top"><div class="weather-strip-title"><strong>Weather telemetry ready — generate or select a trip to view local forecast.</strong></div></div>`;
+    }
+  }
+
+  // Bridge Rainy-Day button directly into the AI Trip Copilot drawer
+  stripEl.addEventListener("click", (e) => {
+    const rainBtn = e.target.closest("[data-copilot-rain-day]");
+    if (!rainBtn) return;
+    const dayNum = rainBtn.dataset.copilotRainDay;
+    const drawer = document.getElementById("copilot-drawer");
+    const input = document.getElementById("copilot-input");
+    if (drawer) drawer.hidden = false;
+    if (input) {
+      input.value = `Day ${dayNum} has high rain probability — replace outdoor activities on Day ${dayNum} with indoor museums, cafes, and covered cultural spots.`;
+      input.focus();
+    }
+    showToast(`AI Copilot pre-loaded for rainy Day ${dayNum} — click Apply!`, "info");
+  });
+
+  // Refresh weather automatically when a trip is generated or loaded
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async function (...args) {
+    const res = await origFetch(...args);
+    try {
+      const url = typeof args[0] === "string" ? args[0] : args[0]?.url || "";
+      if (res.ok && url.includes("/api/trips") && !url.includes("/weather")) {
+        setTimeout(() => refreshWeatherStrip(false), 200);
+      }
+    } catch {}
+    return res;
+  };
+
+  refreshWeatherStrip(true);
+})();
