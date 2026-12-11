@@ -3009,3 +3009,120 @@ function initWanderlustFeed() {
   syncBookingInputsFromPlanner();
   loadBookingWallet();
 })();
+
+// SMART HISTORY & SEASON AWARE RECOMMENDATION ENGINE
+(function initSmartMatchmaker() {
+  const form = document.getElementById("smart-match-form");
+  const grid = document.getElementById("smart-match-grid");
+  if (!form || !grid) return;
+
+  const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  let currentPicks = [];
+
+  function renderPicks(picks) {
+    currentPicks = Array.isArray(picks) ? picks : [];
+    if (!currentPicks.length) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><p>Click <strong>Find Best Matches</strong> to get seasonally scored destinations.</p></div>`;
+      return;
+    }
+    grid.innerHTML = currentPicks.map((p, idx) => `
+      <article class="booking-option-card">
+        <div>
+          <div class="booking-opt-top">
+            <span class="booking-provider">${esc(p.region || "Curated")}</span>
+            <span class="smart-score-pill">${esc(p.match_score)}% Match</span>
+          </div>
+          <h4>${esc(p.destination)}</h4>
+          <p class="booking-opt-time">${esc(p.transit_estimate || "")}</p>
+          <p class="booking-opt-sub">${esc(p.season_fit || "")}</p>
+          <ul class="smart-reasons-list">
+            ${(p.why_it_fits || []).map((r) => `<li>${esc(r)}</li>`).join("")}
+          </ul>
+          <div class="booking-perks">
+            ${(p.top_experiences || []).map((ex) => `<span class="booking-perk-pill">${esc(ex)}</span>`).join("")}
+          </div>
+        </div>
+        <div class="booking-opt-footer">
+          <span class="booking-price-tag">~${esc(p.currency)} ${Number(p.estimated_budget || 0).toLocaleString()} / ${p.days}d</span>
+          <div class="booking-opt-btns">
+            <button type="button" class="btn btn-ghost btn-sm" data-similar-idx="${idx}">More Like This</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-smart-guide="${esc(p.destination)}">Guide</button>
+            <button type="button" class="btn btn-primary btn-sm" data-smart-plan="${idx}">Plan</button>
+          </div>
+        </div>
+      </article>`).join("");
+  }
+
+  async function runSmartMatch(referencePlace = "") {
+    const btn = document.getElementById("smart-match-btn");
+    const statusEl = document.getElementById("smart-match-status");
+    const badgeEl = document.getElementById("smart-history-badge");
+    if (btn) { btn.disabled = true; btn.textContent = "Scoring Matches..."; }
+    if (statusEl) {
+      statusEl.textContent = referencePlace ? `Finding places similar to ${referencePlace}...` : "Analyzing season, budget, and travel history...";
+      statusEl.className = "inline-status";
+    }
+    grid.innerHTML = Array.from({ length: 4 }).map(() => `<div class="postcard-skeleton" style="height:280px;"></div>`).join("");
+
+    try {
+      const data = await apiRequest("/destinations/smart-match", {
+        method: "POST",
+        body: JSON.stringify({
+          origin: (document.getElementById("smart-origin")?.value || "New Delhi").trim(),
+          travel_month: document.getElementById("smart-month")?.value || "Flexible",
+          budget: Number(document.getElementById("smart-budget")?.value || 1000),
+          days: Number(document.getElementById("smart-days")?.value || 5),
+          currency: document.getElementById("smart-currency")?.value || "USD",
+          travel_style: document.getElementById("smart-style")?.value || "balanced",
+          interests: (document.getElementById("smart-interests")?.value || "").trim(),
+          reference_place: referencePlace,
+          exclude_saved: Boolean(document.getElementById("smart-exclude-saved")?.checked),
+        }),
+      });
+      renderPicks(data.recommendations || []);
+      if (badgeEl && data.excluded_count > 0) {
+        badgeEl.textContent = `Filtered ${data.excluded_count} Saved Trip(s)`;
+      }
+      if (statusEl) {
+        statusEl.textContent = referencePlace ? `Showing matches inspired by ${referencePlace}.` : "Ranked by seasonal fit & budget compatibility.";
+        statusEl.className = "inline-status is-success";
+      }
+    } catch (err) {
+      grid.innerHTML = "";
+      if (statusEl) { statusEl.textContent = err.message; statusEl.className = "inline-status is-error"; }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Find Best Matches"; }
+    }
+  }
+
+  form.addEventListener("submit", (e) => { e.preventDefault(); runSmartMatch(""); });
+  grid.addEventListener("click", async (e) => {
+    const simBtn = e.target.closest("[data-similar-idx]");
+    if (simBtn) {
+      const item = currentPicks[Number(simBtn.dataset.similarIdx)];
+      if (item) runSmartMatch(item.destination);
+      return;
+    }
+    const guideBtn = e.target.closest("[data-smart-guide]");
+    if (guideBtn && typeof loadDestinationGuide === "function") {
+      document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth" });
+      await loadDestinationGuide(guideBtn.dataset.smartGuide);
+      return;
+    }
+    const planBtn = e.target.closest("[data-smart-plan]");
+    if (planBtn) {
+      const item = currentPicks[Number(planBtn.dataset.smartPlan)];
+      if (!item) return;
+      if (elements?.origin) elements.origin.value = document.getElementById("smart-origin")?.value || "New Delhi";
+      if (elements?.destination) elements.destination.value = item.destination;
+      if (elements?.duration) elements.duration.value = String(item.days || 5);
+      if (elements?.budget) elements.budget.value = String(item.estimated_budget || 1000);
+      if (elements?.currency) elements.currency.value = item.currency || "USD";
+      if (elements?.travelStyle) elements.travelStyle.value = item.style || "balanced";
+      if (elements?.tripPrompt) elements.tripPrompt.value = item.itinerary_prompt || "";
+      document.getElementById("planner")?.scrollIntoView({ behavior: "smooth" });
+    }
+  });
+
+  renderPicks([]);
+})();

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, selectinload
 
 import ai_service
 import booking_service
+import smart_recommend_service
 import destination_service
 import geo_service
 from auth import (
@@ -774,3 +775,46 @@ def delete_booking_endpoint(
     db.delete(record)
     db.commit()
     return {"deleted": True, "id": booking_id}
+
+from pydantic import BaseModel as _SmartBase, Field as _SmartField
+
+
+class SmartMatchRequest(_SmartBase):
+    origin: str = _SmartField(default="New Delhi", max_length=120)
+    budget: float = _SmartField(default=1000.0, gt=0)
+    currency: str = _SmartField(default="USD", max_length=10)
+    days: int = _SmartField(default=5, ge=1, le=30)
+    travel_style: str = _SmartField(default="balanced", max_length=50)
+    interests: str = _SmartField(default="", max_length=400)
+    travel_month: str = _SmartField(default="Flexible", max_length=40)
+    reference_place: str = _SmartField(default="", max_length=120)
+    exclude_saved: bool = _SmartField(default=True)
+
+
+SmartMatchRequest.model_rebuild()
+
+
+@app.post("/api/destinations/smart-match", tags=["Destination Guide"])
+def smart_match_destinations_endpoint(
+    payload: SmartMatchRequest,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+) -> dict:
+    """Generates history-aware, seasonally scored destination recommendations."""
+    avoid_places: list[str] = []
+    if payload.exclude_saved and current_user:
+        user_trips = db.query(models.Trip.destination).filter(models.Trip.user_id == current_user.id).all()
+        user_bookings = db.query(models.Booking.destination).filter(models.Booking.user_id == current_user.id).all()
+        avoid_places = list({row[0] for row in (user_trips + user_bookings) if row and row[0]})
+
+    return smart_recommend_service.recommend_smart_destinations(
+        origin=payload.origin,
+        budget=payload.budget,
+        currency=payload.currency,
+        days=payload.days,
+        travel_style=payload.travel_style,
+        interests=payload.interests,
+        travel_month=payload.travel_month,
+        reference_place=payload.reference_place,
+        avoid_destinations=avoid_places,
+    )

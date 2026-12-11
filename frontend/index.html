@@ -621,6 +621,90 @@
       </div>
     </section>
 
+    <!-- SMART PERSONALIZED AI MATCHMAKER -->
+    <section id="smart-match-section" class="booking-section">
+      <div class="container">
+        <div id="smart-match-panel" class="card">
+          <div class="booking-hub-header">
+            <div>
+              <span class="eyebrow">History &amp; Season Aware Engine</span>
+              <h2>Smart Destination Matchmaker</h2>
+              <p>Ranks destinations by seasonal weather, transit time, budget fit, and your past trips.</p>
+            </div>
+            <span id="smart-history-badge" class="status-badge is-active">Personalization Active</span>
+          </div>
+
+          <form id="smart-match-form" novalidate>
+            <div class="booking-search-grid">
+              <div class="form-group">
+                <label for="smart-origin">Starting City</label>
+                <input type="text" id="smart-origin" value="New Delhi" placeholder="e.g., New Delhi" />
+              </div>
+              <div class="form-group">
+                <label for="smart-month">Travel Month</label>
+                <select id="smart-month">
+                  <option value="December">December (Winter)</option>
+                  <option value="January">January</option>
+                  <option value="February">February</option>
+                  <option value="March">March (Spring)</option>
+                  <option value="April">April</option>
+                  <option value="May">May</option>
+                  <option value="October">October (Autumn)</option>
+                  <option value="November">November</option>
+                  <option value="Flexible">Flexible Season</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="smart-budget">Max Budget</label>
+                <input type="number" id="smart-budget" value="1000" min="50" />
+              </div>
+              <div class="form-group">
+                <label for="smart-days">Days</label>
+                <input type="number" id="smart-days" value="5" min="1" max="30" />
+              </div>
+              <div class="form-group">
+                <label for="smart-currency">Currency</label>
+                <select id="smart-currency">
+                  <option value="USD">USD ($)</option>
+                  <option value="INR">INR (&#8377;)</option>
+                  <option value="EUR">EUR (&euro;)</option>
+                  <option value="GBP">GBP (&pound;)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="smart-style">Travel Style</label>
+                <select id="smart-style">
+                  <option value="balanced">Balanced Explorer</option>
+                  <option value="budget">Budget Backpacker</option>
+                  <option value="cultural">Culture &amp; Food</option>
+                  <option value="adventure">Adventure &amp; Nature</option>
+                  <option value="luxury">Luxury &amp; Comfort</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="smart-interests">Vibes &amp; Interests</label>
+                <input type="text" id="smart-interests" placeholder="e.g., mountain views, street food, quiet cafes, history" />
+              </div>
+            </div>
+
+            <div class="booking-search-actions">
+              <button type="submit" id="smart-match-btn" class="btn btn-primary btn-sm">Find Best Matches</button>
+              <label style="display:inline-flex;align-items:center;gap:0.4rem;font-size:0.84rem;cursor:pointer;">
+                <input type="checkbox" id="smart-exclude-saved" checked style="width:auto;" />
+                Skip destinations already in My Trips / Wallet
+              </label>
+              <span id="smart-match-status" class="inline-status" role="status" aria-live="polite"></span>
+            </div>
+          </form>
+
+          <div id="smart-match-grid" class="booking-results-grid" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- SIMULATED BOOKING HUB & DIGITAL E-TICKET WALLET -->
     <section id="booking-section" class="booking-section">
       <div class="container">
