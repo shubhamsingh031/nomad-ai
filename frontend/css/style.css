@@ -4350,3 +4350,97 @@ body[data-studio-view="toolkit"] #bookings-section {
     justify-content: flex-end;
   }
 }
+
+/* ==================== UPGRADE 4: ACTIVE-TRIP SWITCHER & MEMO PAD ==================== */
+.studio-trip-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.45rem 0.25rem 0.75rem;
+  border-radius: 999px;
+  background: var(--bg-accent-soft);
+  border: 1px solid rgba(15, 118, 110, 0.28);
+}
+
+.studio-trip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--brand-primary);
+  flex-shrink: 0;
+}
+
+.studio-trip-switcher label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--brand-primary);
+  white-space: nowrap;
+}
+
+.studio-trip-switcher select {
+  min-height: 32px !important;
+  padding: 0.22rem 0.65rem !important;
+  font-size: 0.8rem !important;
+  font-weight: 700;
+  border-radius: 999px !important;
+  background: var(--bg-surface) !important;
+  border: 1px solid var(--border-color) !important;
+  max-width: 230px;
+}
+
+.workspace-notes-card {
+  margin-top: 1.35rem;
+  padding: 1.25rem 1.35rem;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-sm);
+}
+
+.notes-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+
+.notes-card-header h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.notes-save-badge {
+  font-size: 0.73rem;
+  font-weight: 700;
+  color: var(--brand-primary);
+}
+
+.notes-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.notes-textarea {
+  width: 100%;
+  min-height: 135px !important;
+  resize: vertical;
+  line-height: 1.6;
+  font-family: var(--font-sans);
+  background: var(--bg-page) !important;
+}
+
+@media (max-width: 768px) {
+  .studio-trip-switcher {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .studio-trip-switcher select {
+    max-width: 65%;
+  }
+}

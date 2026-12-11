@@ -1498,3 +1498,56 @@ def update_activity_inline_endpoint(
         "category": act.category,
         "cost": act.cost,
     }
+
+
+# ---------------------------------------------------------------------------
+# UPGRADE 4: PERSISTENT TRIP NOTES & MEMO PAD ENDPOINTS
+# ---------------------------------------------------------------------------
+from pydantic import BaseModel as _NoteBase, Field as _NoteField
+
+
+class TripNotePayload(_NoteBase):
+    content: str = _NoteField(default="", max_length=10000)
+
+
+TripNotePayload.model_rebuild()
+
+
+@app.get("/api/trips/{trip_id}/notes", tags=["Notes"])
+def get_trip_notes_endpoint(
+    trip_id: str,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+) -> dict:
+    """Fetches saved travel notes for the specified trip."""
+    trip = get_trip_or_404(db, trip_id, current_user)
+    row = db.query(models.TripNote).filter(models.TripNote.trip_id == trip.id).first()
+    return {
+        "trip_id": trip.id,
+        "content": row.content if row else "",
+        "updated_at": row.updated_at.isoformat() if row and row.updated_at else None,
+    }
+
+
+@app.put("/api/trips/{trip_id}/notes", tags=["Notes"])
+def save_trip_notes_endpoint(
+    trip_id: str,
+    payload: TripNotePayload,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+) -> dict:
+    """Creates or updates travel notes for the specified trip in PostgreSQL."""
+    trip = get_trip_or_404(db, trip_id, current_user)
+    row = db.query(models.TripNote).filter(models.TripNote.trip_id == trip.id).first()
+    if row:
+        row.content = payload.content
+    else:
+        row = models.TripNote(trip_id=trip.id, content=payload.content)
+        db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {
+        "trip_id": trip.id,
+        "content": row.content,
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+    }

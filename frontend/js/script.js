@@ -5630,3 +5630,204 @@ function initWanderlustFeed() {
 
   setTimeout(applyPacingAndEditControls, 220);
 })();
+
+// UPGRADE 4: PERSISTENT ACTIVE-TRIP SWITCHER & DAILY TRAVEL NOTES
+(function initActiveTripSwitcherAndNotes() {
+  if (window.__nomadUpgrade4Loaded) return;
+  window.__nomadUpgrade4Loaded = true;
+
+  const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  // =========================================================================
+  // 1. PERSISTENT ACTIVE-TRIP SWITCHER IN STUDIO WORKSPACE BAR
+  // =========================================================================
+  const stageInner = document.querySelector("#studio-stage-bar .studio-stage-inner");
+  let tripSelectEl = null;
+
+  if (stageInner && !document.getElementById("studio-trip-switcher")) {
+    const hintEl = document.getElementById("studio-stage-hint");
+    if (hintEl) hintEl.style.display = "none";
+
+    const switcher = document.createElement("div");
+    switcher.id = "studio-trip-switcher";
+    switcher.className = "studio-trip-switcher";
+    switcher.innerHTML = `
+      <span class="studio-trip-dot" aria-hidden="true"></span>
+      <label for="studio-active-trip-select">Active Trip</label>
+      <select id="studio-active-trip-select" aria-label="Switch active saved trip">
+        <option value="">No trip selected</option>
+      </select>
+    `;
+    stageInner.appendChild(switcher);
+    tripSelectEl = document.getElementById("studio-active-trip-select");
+  }
+
+  async function refreshSwitcherOptions() {
+    if (!tripSelectEl) return;
+    try {
+      const res = await apiRequest("/trips", { method: "GET" });
+      const trips = Array.isArray(res.trips) ? res.trips : [];
+      const activeId = appState?.trip?.id || "";
+
+      if (!trips.length && !activeId) {
+        tripSelectEl.innerHTML = `<option value="">Generate or load a trip</option>`;
+        return;
+      }
+
+      const list = [...trips];
+      if (activeId && !list.some((t) => t.id === activeId) && appState?.trip) {
+        list.unshift(appState.trip);
+      }
+
+      tripSelectEl.innerHTML = list
+        .map((t) => {
+          const label = `${t.destination} (${t.duration}d · ${t.start_date || ""})`;
+          return `<option value="${esc(t.id)}" ${t.id === activeId ? "selected" : ""}>${esc(label)}</option>`;
+        })
+        .join("");
+    } catch {
+      if (appState?.trip?.id) {
+        tripSelectEl.innerHTML = `<option value="${esc(appState.trip.id)}" selected>${esc(appState.trip.destination)}</option>`;
+      }
+    }
+  }
+
+  tripSelectEl?.addEventListener("change", async (e) => {
+    const chosenId = e.target.value;
+    if (!chosenId || chosenId === appState?.trip?.id) return;
+    try {
+      if (typeof loadTripIntoWorkspace === "function") {
+        await loadTripIntoWorkspace(chosenId);
+      }
+      await loadNotesForActiveTrip();
+      showToast(`Switched active trip to ${appState?.trip?.destination || "selected trip"}!`, "success");
+    } catch (err) {
+      showToast(err.message || "Could not switch trip.", "error");
+    }
+  });
+
+  // =========================================================================
+  // 2. AUTO-SAVING TRIP NOTES & QUICK MEMO PAD
+  // =========================================================================
+  const workspaceGrid = document.querySelector("#workspace .workspace-grid");
+  const targetParent = workspaceGrid?.children?.[1] || workspaceGrid || document.querySelector("#workspace .container");
+
+  let notesTextarea = null;
+  let notesStatusEl = null;
+  let saveDebounceTimer = null;
+  let loadedNotesTripId = null;
+
+  if (targetParent && !document.getElementById("workspace-notes-card")) {
+    const notesCard = document.createElement("div");
+    notesCard.id = "workspace-notes-card";
+    notesCard.className = "workspace-notes-card";
+    notesCard.innerHTML = `
+      <div class="notes-card-header">
+        <div>
+          <span class="eyebrow" style="margin-bottom:0.25rem;">Travel Scratchpad</span>
+          <h3>Trip Notes, Gate &amp; Check-In Codes</h3>
+        </div>
+        <span id="notes-save-badge" class="notes-save-badge">Synced</span>
+      </div>
+      <div class="notes-quick-chips" id="notes-quick-chips">
+        <button type="button" class="mood-pill" data-note-snippet="Flight / Gate: ">+ Gate / PNR</button>
+        <button type="button" class="mood-pill" data-note-snippet="Hotel Check-In &amp; Wi-Fi: ">+ Hotel Code</button>
+        <button type="button" class="mood-pill" data-note-snippet="Local Driver / Guide Contact: ">+ Local Contact</button>
+        <button type="button" class="mood-pill" data-note-snippet="Must-Try Dish / Cafe: ">+ Food Memo</button>
+      </div>
+      <textarea id="workspace-notes-textarea" class="notes-textarea" placeholder="Jot down flight gate numbers, hotel lockbox codes, emergency contacts, or daily travel notes..."></textarea>
+    `;
+    targetParent.appendChild(notesCard);
+
+    notesTextarea = document.getElementById("workspace-notes-textarea");
+    notesStatusEl = document.getElementById("notes-save-badge");
+  }
+
+  function localNoteKey(tripId) {
+    return `nomad_trip_note_${tripId || "draft"}`;
+  }
+
+  async function loadNotesForActiveTrip() {
+    if (!notesTextarea) return;
+    const tripId = appState?.trip?.id || "draft";
+    if (tripId === loadedNotesTripId) return;
+    loadedNotesTripId = tripId;
+
+    const cachedLocal = localStorage.getItem(localNoteKey(tripId)) || "";
+    notesTextarea.value = cachedLocal;
+
+    if (tripId === "draft") {
+      if (notesStatusEl) notesStatusEl.textContent = "Saved locally";
+      return;
+    }
+
+    if (notesStatusEl) notesStatusEl.textContent = "Loading...";
+    try {
+      const res = await apiRequest(`/trips/${encodeURIComponent(tripId)}/notes`, { method: "GET" });
+      const cloudText = res.content ?? "";
+      notesTextarea.value = cloudText || cachedLocal;
+      localStorage.setItem(localNoteKey(tripId), notesTextarea.value);
+      if (notesStatusEl) notesStatusEl.textContent = "Cloud Synced";
+    } catch {
+      if (notesStatusEl) notesStatusEl.textContent = "Offline Backup Ready";
+    }
+  }
+
+  async function persistCurrentNotes() {
+    if (!notesTextarea) return;
+    const tripId = appState?.trip?.id || "draft";
+    const textVal = notesTextarea.value;
+    localStorage.setItem(localNoteKey(tripId), textVal);
+
+    if (tripId === "draft") {
+      if (notesStatusEl) notesStatusEl.textContent = "Saved locally";
+      return;
+    }
+
+    if (notesStatusEl) notesStatusEl.textContent = "Saving...";
+    try {
+      await apiRequest(`/trips/${encodeURIComponent(tripId)}/notes`, {
+        method: "PUT",
+        body: JSON.stringify({ content: textVal }),
+      });
+      if (notesStatusEl) notesStatusEl.textContent = "Cloud Synced";
+    } catch {
+      if (notesStatusEl) notesStatusEl.textContent = "Saved locally";
+    }
+  }
+
+  notesTextarea?.addEventListener("input", () => {
+    if (notesStatusEl) notesStatusEl.textContent = "Typing...";
+    clearTimeout(saveDebounceTimer);
+    saveDebounceTimer = setTimeout(persistCurrentNotes, 700);
+  });
+
+  document.getElementById("notes-quick-chips")?.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-note-snippet]");
+    if (!chip || !notesTextarea) return;
+    const snippet = chip.dataset.noteSnippet || "";
+    const prefix = notesTextarea.value && !notesTextarea.value.endsWith("\n") ? "\n" : "";
+    notesTextarea.value += `${prefix}${snippet}`;
+    notesTextarea.focus();
+    notesTextarea.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  // Keep switcher & notes synced whenever trips are created, loaded, or deleted
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async function (...args) {
+    const res = await origFetch(...args);
+    try {
+      const url = typeof args[0] === "string" ? args[0] : args[0]?.url || "";
+      if (res.ok && url.includes("/api/trips") && !url.includes("/notes") && !url.includes("/weather") && !url.includes("/map") && !url.includes("/finance-summary")) {
+        setTimeout(() => {
+          refreshSwitcherOptions();
+          loadNotesForActiveTrip();
+        }, 200);
+      }
+    } catch {}
+    return res;
+  };
+
+  refreshSwitcherOptions();
+  loadNotesForActiveTrip();
+})();

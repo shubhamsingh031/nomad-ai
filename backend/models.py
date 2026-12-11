@@ -181,3 +181,25 @@ class SharedTrip(Base):
         nullable=False,
         default=utc_now,
     )
+
+
+class TripNote(Base):
+    """Stores persistent travel memos, check-in codes, and reflections per trip."""
+
+    __tablename__ = "trip_notes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    trip_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("trips.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+    content: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+        onupdate=utc_now,
+    )
