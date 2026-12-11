@@ -3710,3 +3710,198 @@ function initWanderlustFeed() {
     window.print();
   });
 })();
+
+// --------------------------------------------------------------------------
+// SHAREABLE READ-ONLY TRIP LINKS & PUBLIC ITINERARY PRESENTATION VIEW
+// --------------------------------------------------------------------------
+(function initShareableTripLinks() {
+  const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  // Inject "Share Trip" button into Workspace Toolbar
+  const toolbar = document.querySelector(".workspace-toolbar");
+  if (toolbar && !document.getElementById("open-share-trip-btn")) {
+    const shareBtn = document.createElement("button");
+    shareBtn.type = "button";
+    shareBtn.id = "open-share-trip-btn";
+    shareBtn.className = "btn btn-secondary btn-sm";
+    shareBtn.textContent = "Share Trip";
+    toolbar.appendChild(shareBtn);
+  }
+
+  const shareModal = document.getElementById("share-trip-modal");
+  const shareForm = document.getElementById("share-trip-form");
+  const resultBox = document.getElementById("share-link-result-box");
+  const urlOutput = document.getElementById("share-url-output");
+  const waLink = document.getElementById("whatsapp-share-link");
+
+  function buildShareUrl(token) {
+    const base = `${window.location.origin}${window.location.pathname}`;
+    return `${base}?share=${encodeURIComponent(token)}`;
+  }
+
+  async function publishShareLink(e) {
+    if (e) e.preventDefault();
+    if (!appState?.trip?.id) {
+      showToast("Generate or load a trip first before sharing.", "error");
+      return;
+    }
+
+    const genBtn = document.getElementById("generate-share-link-btn");
+    const hostName = (document.getElementById("share-host-name")?.value || appState?.user?.name || "NOMAD Traveler").trim();
+    const note = (document.getElementById("share-host-note")?.value || "").trim();
+
+    if (genBtn) { genBtn.disabled = true; genBtn.textContent = "Creating Link..."; }
+    try {
+      const res = await apiRequest(`/trips/${encodeURIComponent(appState.trip.id)}/share`, {
+        method: "POST",
+        body: JSON.stringify({ shared_by: hostName, note }),
+      });
+      const fullUrl = buildShareUrl(res.share_token);
+      if (urlOutput) urlOutput.value = fullUrl;
+      if (resultBox) resultBox.hidden = false;
+      if (waLink) {
+        const msg = `Check out my ${res.destination} travel itinerary on NOMAD AI: ${fullUrl}`;
+        waLink.href = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+      }
+      showToast("Public share link ready!", "success");
+    } catch (err) {
+      showToast(err.message || "Could not create share link.", "error");
+    } finally {
+      if (genBtn) { genBtn.disabled = false; genBtn.textContent = "Generate / Update Public Link"; }
+    }
+  }
+
+  document.getElementById("open-share-trip-btn")?.addEventListener("click", () => {
+    if (!appState?.trip?.id) {
+      showToast("Generate or load a trip first to get a shareable link.", "error");
+      return;
+    }
+    const hostInput = document.getElementById("share-host-name");
+    if (hostInput && !hostInput.value) {
+      hostInput.value = appState?.user?.name || "Shubham Singh";
+    }
+    document.getElementById("share-modal-subtitle").textContent =
+      `Share your ${appState.trip.duration}-day ${appState.trip.destination} plan with a read-only link.`;
+    if (shareModal) shareModal.hidden = false;
+    publishShareLink();
+  });
+
+  shareForm?.addEventListener("submit", publishShareLink);
+
+  document.getElementById("close-share-modal-btn")?.addEventListener("click", () => {
+    if (shareModal) shareModal.hidden = true;
+  });
+
+  document.getElementById("copy-share-url-btn")?.addEventListener("click", async () => {
+    if (!urlOutput?.value) return;
+    try {
+      await navigator.clipboard.writeText(urlOutput.value);
+      showToast("Shareable link copied to clipboard!", "success");
+    } catch {
+      urlOutput.select();
+      document.execCommand("copy");
+      showToast("Link copied!", "success");
+    }
+  });
+
+  // Public Read-Only Viewer when ?share=<token> is present in URL
+  const publicModal = document.getElementById("public-shared-modal");
+  let activePublicToken = null;
+
+  async function openPublicSharedTrip(token) {
+    if (!publicModal || !token) return;
+    activePublicToken = token;
+    publicModal.hidden = false;
+
+    try {
+      const data = await apiRequest(`/shared/${encodeURIComponent(token)}`, { method: "GET" });
+      const t = data.trip;
+      const acts = data.activities || [];
+      const books = data.bookings || [];
+      const totalCost = acts.reduce((sum, a) => sum + Number(a.cost || 0), 0);
+
+      document.getElementById("public-shared-badge").textContent = `Shared by ${data.shared_by || "NOMAD Traveler"}`;
+      document.getElementById("public-shared-title").textContent = `${t.destination} · ${t.duration}-Day Itinerary`;
+      document.getElementById("public-shared-meta").textContent =
+        `${t.origin ? `From ${t.origin} · ` : ""}Starts ${t.start_date} · ${t.travel_style.toUpperCase()} Style`;
+
+      const noteBox = document.getElementById("public-shared-note-box");
+      if (noteBox) {
+        if (data.note) {
+          noteBox.hidden = false;
+          noteBox.innerHTML = `<strong>Host Note:</strong> "${esc(data.note)}"`;
+        } else {
+          noteBox.hidden = true;
+        }
+      }
+
+      document.getElementById("public-shared-stats").innerHTML = `
+        <div class="fact-tile"><strong>Duration</strong><span>${t.duration} Days</span></div>
+        <div class="fact-tile"><strong>Target Budget</strong><span>${esc(t.currency)} ${Number(t.budget).toLocaleString()}</span></div>
+        <div class="fact-tile"><strong>Planned Spend</strong><span>${esc(t.currency)} ${totalCost.toLocaleString()}</span></div>
+        <div class="fact-tile"><strong>Activities</strong><span>${acts.length} Stops</span></div>
+      `;
+
+      const booksEl = document.getElementById("public-shared-bookings");
+      if (booksEl) {
+        booksEl.innerHTML = books.length
+          ? `<h4 style="margin-bottom:0.45rem;">Confirmed Tickets &amp; Stays (${books.length})</h4>` +
+            books.map((b) => `<div class="checkout-preview-box" style="margin-bottom:0.45rem;"><strong>${esc(b.title)}</strong> (${esc(b.provider)}) · ${esc(b.travel_date)} · PNR <code>${esc(b.pnr_code)}</code></div>`).join("")
+          : "";
+      }
+
+      const itinEl = document.getElementById("public-shared-itinerary");
+      if (itinEl) {
+        itinEl.innerHTML = acts.length
+          ? acts.map((a) => `
+              <div class="itinerary-item" data-cat="${esc(a.category)}" style="padding:0.75rem 0.9rem;border-radius:12px;border:1px solid var(--border-color);background:var(--bg-page);">
+                <div style="display:flex;justify-content:space-between;gap:0.5rem;font-size:0.78rem;font-weight:700;color:var(--brand-primary);">
+                  <span>Day ${a.day} · ${esc(a.time_slot)} · ${esc(a.category.toUpperCase())}</span>
+                  <span>${esc(t.currency)} ${Number(a.cost || 0).toLocaleString()}</span>
+                </div>
+                <div style="font-weight:700;margin-top:0.2rem;">${esc(a.title)}</div>
+              </div>`).join("")
+          : `<div class="empty-state"><p>No activities listed in this shared plan yet.</p></div>`;
+      }
+    } catch (err) {
+      document.getElementById("public-shared-title").textContent = "Shared Link Unavailable";
+      document.getElementById("public-shared-meta").textContent = err.message || "This link may have expired.";
+    }
+  }
+
+  document.getElementById("close-public-shared-btn")?.addEventListener("click", () => {
+    if (publicModal) publicModal.hidden = true;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("share");
+    window.history.replaceState({}, "", url.toString());
+  });
+
+  document.getElementById("clone-shared-trip-btn")?.addEventListener("click", async () => {
+    if (!activePublicToken) return;
+    const btn = document.getElementById("clone-shared-trip-btn");
+    if (btn) { btn.disabled = true; btn.textContent = "Cloning..."; }
+    try {
+      const res = await apiRequest(`/shared/${encodeURIComponent(activePublicToken)}/clone`, { method: "POST" });
+      if (publicModal) publicModal.hidden = true;
+      const url = new URL(window.location.href);
+      url.searchParams.delete("share");
+      window.history.replaceState({}, "", url.toString());
+
+      if (typeof loadTripIntoWorkspace === "function") {
+        await loadTripIntoWorkspace(res.trip_id);
+      }
+      document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth" });
+      showToast(`Cloned ${res.destination} into your workspace!`, "success");
+    } catch (err) {
+      showToast(err.message || "Could not clone trip.", "error");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Clone to My Workspace"; }
+    }
+  });
+
+  // Auto-open read-only presentation modal if ?share=<token> is in the URL
+  const initialToken = new URLSearchParams(window.location.search).get("share");
+  if (initialToken) {
+    openPublicSharedTrip(initialToken);
+  }
+})();

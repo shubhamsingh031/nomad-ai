@@ -968,3 +968,179 @@ def delete_trip_split(split_id: str, db: Session = Depends(get_db)) -> dict:
         db.delete(row)
         db.commit()
     return {"deleted": True}
+
+import secrets as _share_secrets
+from pydantic import BaseModel as _ShareBase, Field as _ShareField
+
+
+class CreateShareLinkRequest(_ShareBase):
+    shared_by: str = _ShareField(default="", max_length=120)
+    note: str = _ShareField(default="", max_length=400)
+
+
+CreateShareLinkRequest.model_rebuild()
+
+
+@app.post("/api/trips/{trip_id}/share", tags=["Sharing"])
+def create_or_update_share_link(
+    trip_id: str,
+    payload: Optional[CreateShareLinkRequest] = None,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+) -> dict:
+    """Generates or updates a public read-only share link for a saved trip."""
+    trip = get_trip_or_404(db, trip_id, current_user)
+    host_name = (
+        (payload.shared_by.strip() if payload and payload.shared_by else "")
+        or (current_user.name if current_user else "NOMAD Traveler")
+    )
+    host_note = payload.note.strip() if payload and payload.note else ""
+
+    existing = db.query(models.SharedTrip).filter(models.SharedTrip.trip_id == trip.id).first()
+    if existing:
+        existing.shared_by = host_name
+        existing.note = host_note
+        db.commit()
+        db.refresh(existing)
+        record = existing
+    else:
+        token = f"nmd-{_share_secrets.token_urlsafe(6).lower()}"
+        record = models.SharedTrip(
+            share_token=token,
+            trip_id=trip.id,
+            shared_by=host_name,
+            note=host_note,
+        )
+        db.add(record)
+        db.commit()
+        db.refresh(record)
+
+    return {
+        "share_token": record.share_token,
+        "trip_id": trip.id,
+        "destination": trip.destination,
+        "shared_by": record.shared_by,
+        "note": record.note,
+    }
+
+
+@app.get("/api/shared/{share_token}", tags=["Sharing"])
+def get_shared_trip_public(
+    share_token: str,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Public read-only endpoint returning a shared trip, its itinerary, and linked tickets."""
+    record = (
+        db.query(models.SharedTrip)
+        .filter(models.SharedTrip.share_token == share_token.strip())
+        .first()
+    )
+    if not record:
+        raise HTTPException(status_code=404, detail="Shared trip link not found or expired.")
+
+    trip = db.query(models.Trip).filter(models.Trip.id == record.trip_id).first()
+    if not trip:
+        raise HTTPException(status_code=404, detail="The underlying trip no longer exists.")
+
+    activities = [
+        {
+            "id": a.id,
+            "day": a.day,
+            "time_slot": a.time_slot,
+            "title": a.title,
+            "category": a.category,
+            "cost": a.cost,
+        }
+        for a in sorted(trip.activities, key=lambda x: (x.day, x.time_slot))
+    ]
+
+    linked_bookings = (
+        db.query(models.Booking)
+        .filter(models.Booking.trip_id == trip.id)
+        .order_by(models.Booking.created_at.desc())
+        .all()
+    )
+    bookings_payload = [
+        {
+            "booking_type": b.booking_type,
+            "provider": b.provider,
+            "title": b.title,
+            "travel_date": b.travel_date,
+            "time_window": b.time_window,
+            "cabin_or_room": b.cabin_or_room,
+            "price": b.price,
+            "currency": b.currency,
+            "pnr_code": b.pnr_code,
+        }
+        for b in linked_bookings
+    ]
+
+    return {
+        "share_token": record.share_token,
+        "shared_by": record.shared_by,
+        "note": record.note,
+        "shared_at": record.created_at.isoformat() if record.created_at else None,
+        "trip": {
+            "id": trip.id,
+            "origin": trip.origin,
+            "destination": trip.destination,
+            "start_date": trip.start_date.isoformat(),
+            "duration": trip.duration,
+            "budget": trip.budget,
+            "currency": trip.currency,
+            "travel_style": trip.travel_style,
+            "prompt": trip.prompt,
+        },
+        "activities": activities,
+        "bookings": bookings_payload,
+    }
+
+
+@app.post("/api/shared/{share_token}/clone", status_code=status.HTTP_201_CREATED, tags=["Sharing"])
+def clone_shared_trip_endpoint(
+    share_token: str,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+) -> dict:
+    """Duplicates a shared public trip into the recipient's own workspace."""
+    record = (
+        db.query(models.SharedTrip)
+        .filter(models.SharedTrip.share_token == share_token.strip())
+        .first()
+    )
+    if not record:
+        raise HTTPException(status_code=404, detail="Shared trip link not found.")
+
+    source_trip = db.query(models.Trip).filter(models.Trip.id == record.trip_id).first()
+    if not source_trip:
+        raise HTTPException(status_code=404, detail="Source trip no longer exists.")
+
+    cloned = models.Trip(
+        user_id=current_user.id if current_user else None,
+        origin=source_trip.origin,
+        destination=source_trip.destination,
+        start_date=source_trip.start_date,
+        duration=source_trip.duration,
+        budget=source_trip.budget,
+        currency=source_trip.currency,
+        travel_style=source_trip.travel_style,
+        prompt=source_trip.prompt,
+    )
+    db.add(cloned)
+    db.flush()
+
+    for act in source_trip.activities:
+        db.add(
+            models.Activity(
+                trip_id=cloned.id,
+                day=act.day,
+                time_slot=act.time_slot,
+                title=act.title,
+                category=act.category,
+                cost=act.cost,
+            )
+        )
+
+    db.commit()
+    db.refresh(cloned)
+    return {"trip_id": cloned.id, "destination": cloned.destination}

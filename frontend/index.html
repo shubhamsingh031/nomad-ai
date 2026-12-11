@@ -1010,6 +1010,65 @@
     </div>
   </div>
 
+  <!-- ==================== SHARE TRIP LINK GENERATOR MODAL ==================== -->
+  <div id="share-trip-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="share-modal-title" hidden>
+    <div class="modal-panel card" style="max-width:540px;">
+      <div class="modal-header">
+        <div>
+          <span class="eyebrow">Public Read-Only Link</span>
+          <h2 id="share-modal-title">Share Trip Itinerary</h2>
+          <p id="share-modal-subtitle">Anyone with this link can view your itinerary, budget, and map—or clone a copy.</p>
+        </div>
+        <button type="button" id="close-share-modal-btn" class="btn btn-ghost btn-sm">Close</button>
+      </div>
+
+      <form id="share-trip-form" novalidate>
+        <div class="form-group">
+          <label for="share-host-name">Your Name (Host Badge)</label>
+          <input type="text" id="share-host-name" placeholder="e.g., Shubham Singh" />
+        </div>
+        <div class="form-group">
+          <label for="share-host-note">Note for Friends / Travel Group (Optional)</label>
+          <input type="text" id="share-host-note" placeholder="e.g., Here is our 5-day plan—let me know what you think!" />
+        </div>
+        <div class="form-actions" style="margin-bottom:0.9rem;">
+          <button type="submit" id="generate-share-link-btn" class="btn btn-primary btn-sm">Generate / Update Public Link</button>
+        </div>
+      </form>
+
+      <div id="share-link-result-box" class="checkout-preview-box" hidden>
+        <label for="share-url-output" style="display:block;font-size:0.78rem;font-weight:700;margin-bottom:0.35rem;">Shareable Public URL</label>
+        <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+          <input type="text" id="share-url-output" readonly style="flex:1;min-width:200px;font-family:monospace;font-size:0.82rem;" />
+          <button type="button" id="copy-share-url-btn" class="btn btn-primary btn-sm">Copy Link</button>
+          <a id="whatsapp-share-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">WhatsApp</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== PUBLIC SHARED TRIP READ-ONLY SHOWCASE ==================== -->
+  <div id="public-shared-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="public-shared-title" hidden>
+    <div class="modal-panel card" style="max-width:860px;max-height:90vh;overflow-y:auto;">
+      <div class="modal-header">
+        <div>
+          <span id="public-shared-badge" class="eyebrow">Shared Itinerary</span>
+          <h2 id="public-shared-title">Loading Shared Trip...</h2>
+          <p id="public-shared-meta"></p>
+        </div>
+        <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+          <button type="button" id="clone-shared-trip-btn" class="btn btn-primary btn-sm">Clone to My Workspace</button>
+          <button type="button" id="close-public-shared-btn" class="btn btn-ghost btn-sm">Close</button>
+        </div>
+      </div>
+
+      <div id="public-shared-note-box" class="checkout-preview-box" hidden></div>
+      <div id="public-shared-stats" class="dest-facts-grid" style="margin-bottom:1rem;"></div>
+      <div id="public-shared-bookings" style="margin-bottom:1rem;"></div>
+      <div id="public-shared-itinerary" style="display:grid;gap:0.65rem;"></div>
+    </div>
+  </div>
+
   <!-- ==================== POSTGRESQL SAVED TRIPS MODAL ==================== -->
   <div
     id="trips-modal"

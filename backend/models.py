@@ -159,3 +159,24 @@ class TripSplitExpense(Base):
     amount: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     currency: Mapped[str] = mapped_column(String(10), nullable=False, default="USD")
     participants: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+class SharedTrip(Base):
+    """Maps a public share token to a saved trip for read-only viewing and cloning."""
+
+    __tablename__ = "shared_trips"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    share_token: Mapped[str] = mapped_column(String(32), unique=True, index=True, nullable=False)
+    trip_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("trips.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    shared_by: Mapped[str] = mapped_column(String(120), nullable=False, default="NOMAD Traveler")
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+    )
