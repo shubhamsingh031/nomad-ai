@@ -3139,7 +3139,7 @@ function initWanderlustFeed() {
 
   // Replace canvas with clean node so Leaflet attaches cleanly without duplicate container errors
   const canvas = oldCanvas.cloneNode(false);
-  canvas.id = "nomad-map-studio-canvas";
+  if (!canvas.id) canvas.id = "nomad-map-studio-canvas";
   oldCanvas.replaceWith(canvas);
 
   // Build Map Studio Toolbar & Stop Cards Strip around canvas
@@ -3197,6 +3197,10 @@ function initWanderlustFeed() {
 
   const map = L.map(canvas, { zoomControl: true }).setView([27.7172, 85.324], 6);
   tiles[activeTileKey].addTo(map);
+  setTimeout(() => map.invalidateSize(), 250);
+  if ("ResizeObserver" in window) {
+    new ResizeObserver(() => map.invalidateSize()).observe(canvas);
+  }
 
   const routeLayer = L.layerGroup().addTo(map);
   const customPinsLayer = L.layerGroup().addTo(map);
@@ -3362,6 +3366,10 @@ function initWanderlustFeed() {
     map.removeLayer(tiles[activeTileKey]);
     activeTileKey = key;
     tiles[activeTileKey].addTo(map);
+  setTimeout(() => map.invalidateSize(), 250);
+  if ("ResizeObserver" in window) {
+    new ResizeObserver(() => map.invalidateSize()).observe(canvas);
+  }
   });
 
   document.getElementById("studio-fit-btn")?.addEventListener("click", () => {

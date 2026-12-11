@@ -2482,3 +2482,14 @@ textarea:focus {
   font-weight: 700;
   color: var(--text-primary);
 }
+
+/* Ensure Route Map Canvas never collapses to 0px */
+.leaflet-map-canvas,
+#nomad-map-studio-canvas {
+  display: block !important;
+  width: 100% !important;
+  height: 400px !important;
+  min-height: 400px !important;
+  border-radius: var(--radius-md);
+  z-index: 1;
+}
