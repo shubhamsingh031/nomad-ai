@@ -1,7 +1,7 @@
 """
 NOMAD AI — FastAPI Backend Server (Phase 8 + User Authentication)
 Provides PostgreSQL-backed REST endpoints for user accounts, trips, itineraries,
-budgets, Gemini AI travel planning, and geospatial map/route/weather intelligence.
+budgets, NOMAD Intelligence travel planning, and geospatial map/route/weather intelligence.
 """
 
 import logging
@@ -431,7 +431,7 @@ def ai_generate_trip(
     current_user: Optional[User] = Depends(get_optional_user),
 ) -> AIGenerateTripResponse:
     """
-    Uses Gemini AI to generate a complete day-by-day itinerary, saves the trip
+    Uses NOMAD Intelligence to generate a complete day-by-day itinerary, saves the trip
     and generated activities in PostgreSQL, and returns the structured result.
     """
     try:

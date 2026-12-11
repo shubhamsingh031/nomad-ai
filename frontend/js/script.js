@@ -545,8 +545,8 @@ async function handleAiGenerateTrip() {
   const payload = validateAndReadTripForm();
   if (!payload) return;
 
-  setTripButtonsLoading(true, "Generating with Gemini AI...");
-  showFormStatus("Asking Gemini AI to design your itinerary...", "");
+  setTripButtonsLoading(true, "Generating with NOMAD AI...");
+  showFormStatus("Asking NOMAD AI to design your itinerary...", "");
 
   try {
     const aiResponse = await apiRequest("/ai/generate-trip", {
@@ -576,9 +576,9 @@ async function handleAiGenerateTrip() {
   renderAll();
 
     const sourceNote =
-      aiResponse.ai_source === "gemini"
+      aiResponse.ai_source === "NOMAD Engine"
         ? `Generated with ${aiResponse.model_used} and saved to PostgreSQL.`
-        : "Created using fallback starter estimates (Gemini servers temporarily busy).";
+        : "Created using fallback starter estimates (NOMAD Engine servers temporarily busy).";
 
     showFormStatus(
       `AI itinerary for ${payload.destination} (${payload.duration} days) ready! ${sourceNote}`,
@@ -903,7 +903,7 @@ async function handleDiscoverSubmit(event) {
 
   elements.discoverSubmitBtn.disabled = true;
   elements.discoverSubmitBtn.textContent = "Finding Destinations...";
-  setInlineStatus(elements.discoverStatus, "Asking Gemini AI for tailored matches...");
+  setInlineStatus(elements.discoverStatus, "Asking NOMAD AI for tailored matches...");
 
   try {
     const response = await apiRequest("/ai/recommend-destinations", {
@@ -1004,7 +1004,7 @@ async function handleAiModifySubmit(event) {
 
   elements.aiModifyBtn.disabled = true;
   elements.aiModifyBtn.textContent = "Updating...";
-  setInlineStatus(elements.aiModifyStatus, "Gemini AI is revising your itinerary...");
+  setInlineStatus(elements.aiModifyStatus, "NOMAD AI is revising your itinerary...");
 
   try {
     const response = await apiRequest(`/trips/${appState.trip.id}/ai-modify`, {
@@ -1034,7 +1034,7 @@ async function handleAiModifySubmit(event) {
       `Updated (${response.model_used}): ${response.change_summary}`,
       "success"
     );
-    showToast("Itinerary updated with Gemini AI.", "success");
+    showToast("Itinerary updated with NOMAD AI.", "success");
 
     await loadTripMap();
   } catch (error) {
@@ -1686,8 +1686,8 @@ function renderAiAssistant() {
   if (appState.aiInsights) {
     elements.aiOverviewText.textContent = appState.aiInsights.overview;
 
-    if (appState.aiInsights.aiSource === "gemini") {
-      elements.aiSourceBadge.textContent = `Gemini (${appState.aiInsights.modelUsed})`;
+    if (appState.aiInsights.aiSource === "NOMAD Engine") {
+      elements.aiSourceBadge.textContent = `NOMAD Engine (${appState.aiInsights.modelUsed})`;
       elements.aiSourceBadge.classList.add("is-active");
     } else {
       elements.aiSourceBadge.textContent = "Starter Template (503 Fallback)";
@@ -1701,7 +1701,7 @@ function renderAiAssistant() {
     });
   } else {
     elements.aiOverviewText.textContent =
-      "Manual or saved workspace active. Describe any changes below and ask Gemini AI to build or refine your schedule.";
+      "Manual or saved workspace active. Describe any changes below and ask NOMAD AI to build or refine your schedule.";
     elements.aiSourceBadge.textContent = appState.trip.id
       ? "AI Assistant Ready"
       : "Offline Local Mode";
@@ -1722,7 +1722,7 @@ function renderWorkspaceHeader() {
 
   if (!hasTrip) {
     elements.workspaceSubtitle.textContent = appState.backendOnline
-      ? "FastAPI + Gemini AI ready. Create a trip above or open My Trips to load a saved plan."
+      ? "FastAPI + NOMAD AI ready. Create a trip above or open My Trips to load a saved plan."
       : "Create a trip above to unlock your itinerary and budget tracker.";
     elements.tripSummaryBadge.textContent = "No Active Trip";
     elements.tripSummaryBadge.classList.remove("is-active");
@@ -2282,7 +2282,7 @@ function renderDestinationGuide(guide) {
 
   const badge = document.getElementById("dest-guide-badge");
   if (badge) {
-    badge.textContent = guide.ai_source === "gemini" ? "Gemini Place Guide" : "Place Guide";
+    badge.textContent = guide.ai_source === "NOMAD Engine" ? "NOMAD Engine Place Guide" : "Place Guide";
   }
 
   const photosEl = document.getElementById("dest-guide-photos");
@@ -2364,7 +2364,7 @@ async function loadDestinationGuide(destination) {
 }
 
 // --------------------------------------------------------------------------
-// 14. AI-POWERED WANDERLUST POSTCARD FEED (DYNAMIC GEMINI DISCOVERY)
+// 14. AI-POWERED WANDERLUST POSTCARD FEED (DYNAMIC NOMAD Engine DISCOVERY)
 // --------------------------------------------------------------------------
 let currentWanderlustMood = "all";
 let currentWanderlustItems = [];
@@ -2383,7 +2383,7 @@ function renderWanderlustCards(escapes) {
   currentWanderlustItems = Array.isArray(escapes) ? escapes : [];
 
   if (currentWanderlustItems.length === 0) {
-    grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;"><p>Click <strong>Refresh AI Picks</strong> to load live Gemini destination recommendations.</p></div>`;
+    grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;"><p>Click <strong>Refresh AI Picks</strong> to load live NOMAD Engine destination recommendations.</p></div>`;
     return;
   }
 
