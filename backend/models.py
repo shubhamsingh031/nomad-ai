@@ -140,3 +140,22 @@ class Booking(Base):
         nullable=False,
         default=utc_now,
     )
+
+class ChecklistItem(Base):
+    __tablename__ = "checklist_items"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    trip_id: Mapped[str] = mapped_column(String(36), ForeignKey("trips.id", ondelete="CASCADE"), nullable=False, index=True)
+    category: Mapped[str] = mapped_column(String(60), nullable=False, default="Essentials")
+    item_text: Mapped[str] = mapped_column(String(200), nullable=False)
+    is_checked: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class TripSplitExpense(Base):
+    __tablename__ = "trip_split_expenses"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    trip_id: Mapped[str] = mapped_column(String(36), ForeignKey("trips.id", ondelete="CASCADE"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    paid_by: Mapped[str] = mapped_column(String(100), nullable=False)
+    amount: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    currency: Mapped[str] = mapped_column(String(10), nullable=False, default="USD")
+    participants: Mapped[str] = mapped_column(Text, nullable=False, default="")

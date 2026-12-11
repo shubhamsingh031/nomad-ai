@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session, selectinload
 import ai_service
 import booking_service
 import smart_recommend_service
+import companion_service
 import destination_service
 import geo_service
 from auth import (
@@ -849,3 +850,121 @@ def geocode_place_endpoint(q: str) -> dict:
         "lat": float(top["lat"]),
         "lon": float(top["lon"]),
     }
+
+from pydantic import BaseModel as _CompBase, Field as _CompField
+
+
+class CopilotPromptBody(_CompBase):
+    instruction: str = _CompField(..., min_length=2, max_length=500)
+
+
+class SplitExpenseBody(_CompBase):
+    title: str = _CompField(..., min_length=1, max_length=180)
+    paid_by: str = _CompField(..., min_length=1, max_length=100)
+    amount: float = _CompField(..., gt=0)
+    currency: str = _CompField(default="USD", max_length=10)
+    participants: list[str] = _CompField(default_factory=list)
+
+
+CopilotPromptBody.model_rebuild()
+SplitExpenseBody.model_rebuild()
+
+
+@app.post("/api/trips/{trip_id}/copilot", tags=["Companion"])
+def trip_copilot_endpoint(
+    trip_id: str,
+    payload: CopilotPromptBody,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+) -> dict:
+    trip = get_trip_or_404(db, trip_id, current_user)
+    current_acts = [
+        {"day": a.day, "time_slot": a.time_slot, "title": a.title, "category": a.category, "cost": a.cost}
+        for a in sorted(trip.activities, key=lambda x: x.day)
+    ]
+    res = companion_service.run_trip_copilot(
+        destination=trip.destination,
+        duration=trip.duration,
+        budget=trip.budget,
+        currency=trip.currency,
+        activities=current_acts,
+        instruction=payload.instruction,
+    )
+    if res.get("activities"):
+        db.query(models.Activity).filter(models.Activity.trip_id == trip.id).delete()
+        for item in res["activities"]:
+            db.add(models.Activity(
+                trip_id=trip.id,
+                day=max(1, min(trip.duration, int(item.get("day", 1)))),
+                time_slot=str(item.get("time_slot", "Flexible"))[:30],
+                title=str(item.get("title", "Activity"))[:150],
+                category=str(item.get("category", "activities"))[:30],
+                cost=float(item.get("cost", 0.0)),
+            ))
+        db.commit()
+        db.refresh(trip)
+    return {
+        "reply": res["reply"],
+        "activities": [
+            {"id": a.id, "day": a.day, "time_slot": a.time_slot, "title": a.title, "category": a.category, "cost": a.cost}
+            for a in sorted(trip.activities, key=lambda x: x.day)
+        ],
+    }
+
+
+@app.get("/api/trips/{trip_id}/checklist", tags=["Companion"])
+def get_trip_checklist(trip_id: str, regenerate: bool = False, db: Session = Depends(get_db), current_user: Optional[User] = Depends(get_optional_user)) -> dict:
+    trip = get_trip_or_404(db, trip_id, current_user)
+    if regenerate:
+        db.query(models.ChecklistItem).filter(models.ChecklistItem.trip_id == trip.id).delete()
+        db.commit()
+    rows = db.query(models.ChecklistItem).filter(models.ChecklistItem.trip_id == trip.id).all()
+    if not rows:
+        generated = companion_service.generate_packing_list(trip.destination, trip.duration, trip.travel_style, [a.title for a in trip.activities])
+        for g in generated:
+            db.add(models.ChecklistItem(trip_id=trip.id, category=g["category"], item_text=g["item_text"], is_checked=0))
+        db.commit()
+        rows = db.query(models.ChecklistItem).filter(models.ChecklistItem.trip_id == trip.id).all()
+    return {"items": [{"id": r.id, "category": r.category, "item_text": r.item_text, "is_checked": bool(r.is_checked)} for r in rows]}
+
+
+@app.patch("/api/checklist/{item_id}/toggle", tags=["Companion"])
+def toggle_checklist_item(item_id: str, db: Session = Depends(get_db)) -> dict:
+    row = db.query(models.ChecklistItem).filter(models.ChecklistItem.id == item_id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Checklist item not found.")
+    row.is_checked = 0 if row.is_checked else 1
+    db.commit()
+    return {"id": row.id, "is_checked": bool(row.is_checked)}
+
+
+@app.get("/api/destinations/survival-kit", tags=["Companion"])
+def survival_kit_endpoint(destination: str) -> dict:
+    return companion_service.generate_survival_kit(destination.strip() or "Nepal")
+
+
+@app.get("/api/trips/{trip_id}/splits", tags=["Companion"])
+def list_trip_splits(trip_id: str, db: Session = Depends(get_db), current_user: Optional[User] = Depends(get_optional_user)) -> dict:
+    trip = get_trip_or_404(db, trip_id, current_user)
+    rows = db.query(models.TripSplitExpense).filter(models.TripSplitExpense.trip_id == trip.id).all()
+    return {"splits": [{"id": r.id, "title": r.title, "paid_by": r.paid_by, "amount": r.amount, "currency": r.currency, "participants": [p for p in r.participants.split(",") if p]} for r in rows]}
+
+
+@app.post("/api/trips/{trip_id}/splits", status_code=201, tags=["Companion"])
+def create_trip_split(trip_id: str, payload: SplitExpenseBody, db: Session = Depends(get_db), current_user: Optional[User] = Depends(get_optional_user)) -> dict:
+    trip = get_trip_or_404(db, trip_id, current_user)
+    people = [p.strip() for p in payload.participants if p.strip()] or [payload.paid_by.strip()]
+    row = models.TripSplitExpense(trip_id=trip.id, title=payload.title.strip(), paid_by=payload.paid_by.strip(), amount=float(payload.amount), currency=payload.currency.strip().upper(), participants=",".join(people))
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"id": row.id, "title": row.title, "paid_by": row.paid_by, "amount": row.amount, "currency": row.currency, "participants": people}
+
+
+@app.delete("/api/splits/{split_id}", tags=["Companion"])
+def delete_trip_split(split_id: str, db: Session = Depends(get_db)) -> dict:
+    row = db.query(models.TripSplitExpense).filter(models.TripSplitExpense.id == split_id).first()
+    if row:
+        db.delete(row)
+        db.commit()
+    return {"deleted": True}

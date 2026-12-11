@@ -3449,3 +3449,264 @@ function initWanderlustFeed() {
     apiRequest(`/trips/${encodeURIComponent(appState.trip.id)}/map`, { method: "GET" }).catch(() => {});
   }
 })();
+
+// --------------------------------------------------------------------------
+// PHASE 15: AI COPILOT, PACKING, PHRASEBOOK, SPLITTER, PASSPORT & OFFLINE
+// --------------------------------------------------------------------------
+(function initPhase15Companion() {
+  const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  // 1. Companion Tab Switcher
+  const tabsEl = document.getElementById("companion-tabs");
+  tabsEl?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-ctab]");
+    if (!btn) return;
+    tabsEl.querySelectorAll(".booking-tab").forEach((t) => t.classList.remove("is-active"));
+    btn.classList.add("is-active");
+    const target = btn.dataset.ctab;
+    document.querySelectorAll(".ctab-panel").forEach((p) => { p.hidden = p.id !== `ctab-${target}`; });
+    if (target === "passport") renderNomadPassport();
+    if (target === "splitter") loadGroupSplits();
+    if (target === "phrasebook" && !document.getElementById("phrasebook-grid")?.children.length) loadSurvivalKit();
+  });
+
+  // 2. Weather & Activity Packing Checklist
+  async function loadPackingChecklist(regenerate = false) {
+    const grid = document.getElementById("packing-grid");
+    const prog = document.getElementById("packing-progress-text");
+    if (!grid) return;
+    if (!appState?.trip?.id) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><p>Generate or load a trip first to build its weather-aware packing list.</p></div>`;
+      return;
+    }
+    grid.innerHTML = `<div class="postcard-skeleton" style="height:180px;grid-column:1/-1;"></div>`;
+    try {
+      const data = await apiRequest(`/trips/${encodeURIComponent(appState.trip.id)}/checklist?regenerate=${regenerate}`, { method: "GET" });
+      const items = data.items || [];
+      const doneCount = items.filter((i) => i.is_checked).length;
+      if (prog) prog.textContent = `${doneCount} / ${items.length} packed`;
+
+      const groups = {};
+      items.forEach((it) => { (groups[it.category] ||= []).push(it); });
+      grid.innerHTML = Object.entries(groups).map(([cat, list]) => `
+        <article class="booking-option-card">
+          <div>
+            <span class="booking-provider">${esc(cat)}</span>
+            <div style="margin-top:0.5rem;">
+              ${list.map((it) => `
+                <label class="checklist-row ${it.is_checked ? "is-done" : ""}">
+                  <input type="checkbox" data-check-id="${esc(it.id)}" ${it.is_checked ? "checked" : ""} />
+                  <span>${esc(it.item_text)}</span>
+                </label>`).join("")}
+            </div>
+          </div>
+        </article>`).join("");
+    } catch (err) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><p>${esc(err.message)}</p></div>`;
+    }
+  }
+
+  document.getElementById("gen-packing-btn")?.addEventListener("click", () => loadPackingChecklist(false));
+  document.getElementById("regen-packing-btn")?.addEventListener("click", () => loadPackingChecklist(true));
+  document.getElementById("packing-grid")?.addEventListener("change", async (e) => {
+    const cb = e.target.closest("[data-check-id]");
+    if (!cb) return;
+    cb.closest(".checklist-row")?.classList.toggle("is-done", cb.checked);
+    await apiRequest(`/checklist/${encodeURIComponent(cb.dataset.checkId)}/toggle`, { method: "PATCH" }).catch(() => {});
+  });
+
+  // 3. Talking Phrasebook & Local Survival Kit
+  async function loadSurvivalKit() {
+    const input = document.getElementById("survival-dest-input");
+    const dest = (input?.value || appState?.trip?.destination || "Nepal").trim();
+    if (input && !input.value) input.value = dest;
+    const factsBar = document.getElementById("survival-facts-bar");
+    const grid = document.getElementById("phrasebook-grid");
+    if (!grid) return;
+    grid.innerHTML = `<div class="postcard-skeleton" style="height:180px;grid-column:1/-1;"></div>`;
+    try {
+      const data = await apiRequest(`/destinations/survival-kit?destination=${encodeURIComponent(dest)}`, { method: "GET" });
+      if (factsBar) {
+        factsBar.innerHTML = `
+          <div class="fact-tile"><strong>Language</strong><span>${esc(data.language_name)}</span></div>
+          <div class="fact-tile"><strong>Emergency</strong><span>${esc(data.emergency_number)}</span></div>
+          <div class="fact-tile"><strong>Power Plug</strong><span>${esc(data.power_plug)}</span></div>
+          <div class="fact-tile"><strong>Tipping &amp; Safety</strong><span>${esc(data.tipping_rule)} ${esc(data.scam_alert)}</span></div>`;
+      }
+      grid.innerHTML = (data.phrases || []).map((p) => `
+        <article class="booking-option-card">
+          <div>
+            <span class="booking-provider">${esc(p.english)}</span>
+            <h4 style="margin-top:0.3rem;">${esc(p.local_script)}</h4>
+            <p class="booking-opt-sub">Say: <strong>"${esc(p.phonetic)}"</strong></p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-text="${esc(p.local_script)}" data-speak-lang="${esc(p.lang_code || "en-US")}">Speak Out Loud</button>
+        </article>`).join("");
+    } catch (err) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><p>${esc(err.message)}</p></div>`;
+    }
+  }
+
+  document.getElementById("load-survival-btn")?.addEventListener("click", loadSurvivalKit);
+  document.getElementById("phrasebook-grid")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-speak-text]");
+    if (!btn || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(btn.dataset.speakText);
+    utter.lang = btn.dataset.speakLang || "en-US";
+    utter.rate = 0.92;
+    window.speechSynthesis.speak(utter);
+  });
+
+  // 4. Group Expense Splitter
+  async function loadGroupSplits() {
+    const grid = document.getElementById("split-list-grid");
+    const box = document.getElementById("split-settlement-box");
+    if (!grid || !box) return;
+    if (!appState?.trip?.id) {
+      box.innerHTML = "Load or generate a trip first to track group expense splits.";
+      grid.innerHTML = "";
+      return;
+    }
+    try {
+      const data = await apiRequest(`/trips/${encodeURIComponent(appState.trip.id)}/splits`, { method: "GET" });
+      const splits = data.splits || [];
+      const balances = {};
+      let total = 0;
+      splits.forEach((s) => {
+        const amt = Number(s.amount || 0);
+        const people = s.participants?.length ? s.participants : [s.paid_by];
+        const share = amt / people.length;
+        total += amt;
+        balances[s.paid_by] = (balances[s.paid_by] || 0) + amt;
+        people.forEach((p) => { balances[p] = (balances[p] || 0) - share; });
+      });
+      const curr = appState.trip.currency || "USD";
+      const summaryLines = Object.entries(balances).map(([person, bal]) =>
+        `${esc(person)}: <strong>${bal >= 0 ? `gets back ${curr} ${bal.toFixed(2)}` : `owes ${curr} ${Math.abs(bal).toFixed(2)}`}</strong>`
+      );
+      box.innerHTML = splits.length
+        ? `<strong>Total Group Spend: ${curr} ${total.toFixed(2)}</strong><br/>${summaryLines.join(" &middot; ")}`
+        : "No group expenses added yet. Add a shared hotel, cab, or meal above.";
+      grid.innerHTML = splits.map((s) => `
+        <article class="booking-option-card">
+          <div>
+            <span class="booking-provider">Paid by ${esc(s.paid_by)}</span>
+            <h4>${esc(s.title)}</h4>
+            <p class="booking-opt-sub">Split between: ${esc(s.participants.join(", "))}</p>
+          </div>
+          <div class="booking-opt-footer">
+            <span class="booking-price-tag">${esc(s.currency)} ${Number(s.amount).toFixed(2)}</span>
+            <button type="button" class="btn btn-ghost btn-sm" data-del-split="${esc(s.id)}">Remove</button>
+          </div>
+        </article>`).join("");
+    } catch {}
+  }
+
+  document.getElementById("split-expense-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!appState?.trip?.id) { showToast("Generate or load a trip first.", "error"); return; }
+    const title = document.getElementById("split-title").value.trim();
+    const paidBy = document.getElementById("split-paid-by").value.trim();
+    const amount = Number(document.getElementById("split-amount").value || 0);
+    const members = document.getElementById("split-members").value.split(",").map((m) => m.trim()).filter(Boolean);
+    if (!title || amount <= 0) return;
+    await apiRequest(`/trips/${encodeURIComponent(appState.trip.id)}/splits`, {
+      method: "POST",
+      body: JSON.stringify({ title, paid_by: paidBy, amount, currency: appState.trip.currency || "USD", participants: members }),
+    });
+    document.getElementById("split-title").value = "";
+    document.getElementById("split-amount").value = "";
+    loadGroupSplits();
+  });
+
+  document.getElementById("split-list-grid")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-del-split]");
+    if (!btn) return;
+    await apiRequest(`/splits/${encodeURIComponent(btn.dataset.delSplit)}`, { method: "DELETE" });
+    loadGroupSplits();
+  });
+
+  // 5. Gamified Nomad Passport
+  async function renderNomadPassport() {
+    const bar = document.getElementById("passport-summary-bar");
+    const grid = document.getElementById("passport-stamps-grid");
+    if (!bar || !grid) return;
+    try {
+      const [tripsRes, bookRes] = await Promise.all([
+        apiRequest("/trips", { method: "GET" }).catch(() => ({ trips: [] })),
+        apiRequest("/bookings", { method: "GET" }).catch(() => ({ bookings: [] })),
+      ]);
+      const trips = tripsRes.trips || (appState?.trip ? [appState.trip] : []);
+      const bookings = bookRes.bookings || [];
+      const places = Array.from(new Set([...trips.map((t) => t.destination), ...bookings.map((b) => b.destination)].filter(Boolean)));
+      const rank = places.length >= 6 ? "Global Pathfinder" : places.length >= 3 ? "Horizon Explorer" : "First-Stamp Voyager";
+
+      bar.innerHTML = `
+        <div class="fact-tile"><strong>Traveler Rank</strong><span>${rank}</span></div>
+        <div class="fact-tile"><strong>Passport Stamps</strong><span>${places.length} Destination(s)</span></div>
+        <div class="fact-tile"><strong>Planned Trips</strong><span>${trips.length}</span></div>
+        <div class="fact-tile"><strong>E-Tickets Issued</strong><span>${bookings.length}</span></div>`;
+
+      grid.innerHTML = places.length
+        ? places.map((pl) => `<div class="passport-stamp"><h4>IMMIGRATION APPROVED</h4><strong>${esc(pl)}</strong><p style="font-size:0.78rem;margin:0.25rem 0 0;">NOMAD AI VERIFIED STAMP</p></div>`).join("")
+        : `<div class="empty-state" style="grid-column:1/-1;"><p>Plan a trip or book a ticket to earn your first digital Passport Stamp!</p></div>`;
+    } catch {}
+  }
+
+  // 6. Floating AI Trip Copilot Drawer
+  const fab = document.getElementById("copilot-fab");
+  const drawer = document.getElementById("copilot-drawer");
+  const closeDrawer = document.getElementById("close-copilot-btn");
+  const chatLog = document.getElementById("copilot-chat-log");
+
+  fab?.addEventListener("click", () => { if (drawer) drawer.hidden = !drawer.hidden; });
+  closeDrawer?.addEventListener("click", () => { if (drawer) drawer.hidden = true; });
+
+  document.getElementById("copilot-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = document.getElementById("copilot-input");
+    const btn = document.getElementById("copilot-send-btn");
+    const msg = (input?.value || "").trim();
+    if (!msg) return;
+    if (!appState?.trip?.id) { showToast("Generate or load a trip first so the Copilot can edit it.", "error"); return; }
+
+    if (chatLog) chatLog.innerHTML += `<div class="copilot-msg is-user">${esc(msg)}</div>`;
+    input.value = "";
+    btn.disabled = true;
+    btn.textContent = "Re-planning...";
+
+    try {
+      const res = await apiRequest(`/trips/${encodeURIComponent(appState.trip.id)}/copilot`, {
+        method: "POST",
+        body: JSON.stringify({ instruction: msg }),
+      });
+      if (chatLog) {
+        chatLog.innerHTML += `<div class="copilot-msg">${esc(res.reply)}</div>`;
+        chatLog.scrollTop = chatLog.scrollHeight;
+      }
+      if (typeof loadTripIntoWorkspace === "function") {
+        await loadTripIntoWorkspace(appState.trip.id);
+      } else {
+        location.reload();
+      }
+      showToast("AI Copilot updated your itinerary & map!", "success");
+    } catch (err) {
+      if (chatLog) chatLog.innerHTML += `<div class="copilot-msg">${esc(err.message)}</div>`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Apply";
+    }
+  });
+
+  // 7. Offline Pocket Mode & Printable Dossier
+  document.getElementById("save-offline-pocket-btn")?.addEventListener("click", () => {
+    if (!appState?.trip) { showToast("Load or generate a trip first.", "error"); return; }
+    localStorage.setItem("nomad_offline_pocket_trip", JSON.stringify(appState.trip));
+    showToast(`Saved ${appState.trip.destination} to Offline Pocket storage!`, "success");
+  });
+
+  document.getElementById("print-dossier-btn")?.addEventListener("click", () => {
+    window.print();
+  });
+})();

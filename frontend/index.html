@@ -788,6 +788,85 @@
       </div>
     </section>
 
+    <!-- PHASE 15: TRAVEL COMPANION HUB (PACKING, PHRASEBOOK, GROUP SPLIT, PASSPORT, DOSSIER) -->
+    <section id="companion-hub-section" class="booking-section">
+      <div class="container">
+        <div class="card companion-hub-card">
+          <div class="booking-hub-header">
+            <div>
+              <span class="eyebrow">All-In-One Travel Toolkit</span>
+              <h2>Packing, Phrasebook, Group Split &amp; Nomad Passport</h2>
+              <p>Prepare for departure, speak local phrases aloud, split trip expenses, track passport stamps, or export your offline dossier.</p>
+            </div>
+            <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+              <button type="button" id="save-offline-pocket-btn" class="btn btn-secondary btn-sm">Save Offline Pocket</button>
+              <button type="button" id="print-dossier-btn" class="btn btn-primary btn-sm">Print Travel Dossier</button>
+            </div>
+          </div>
+
+          <div id="companion-tabs" class="booking-tabs" role="tablist">
+            <button type="button" class="booking-tab is-active" data-ctab="packing">Packing Checklist</button>
+            <button type="button" class="booking-tab" data-ctab="phrasebook">Talking Phrasebook</button>
+            <button type="button" class="booking-tab" data-ctab="splitter">Group Expense Splitter</button>
+            <button type="button" class="booking-tab" data-ctab="passport">Nomad Passport</button>
+          </div>
+
+          <!-- TAB 1: PACKING CHECKLIST -->
+          <div id="ctab-packing" class="ctab-panel">
+            <div class="booking-search-actions">
+              <button type="button" id="gen-packing-btn" class="btn btn-primary btn-sm">Generate AI Packing List</button>
+              <button type="button" id="regen-packing-btn" class="btn btn-ghost btn-sm">Regenerate</button>
+              <span id="packing-progress-text" class="inline-status"></span>
+            </div>
+            <div id="packing-grid" class="booking-results-grid"></div>
+          </div>
+
+          <!-- TAB 2: TALKING PHRASEBOOK & SURVIVAL KIT -->
+          <div id="ctab-phrasebook" class="ctab-panel" hidden>
+            <div class="booking-search-actions">
+              <input type="text" id="survival-dest-input" placeholder="Destination (e.g., Kyoto, Nepal, Paris)" style="max-width:280px;" />
+              <button type="button" id="load-survival-btn" class="btn btn-primary btn-sm">Load Survival Kit</button>
+            </div>
+            <div id="survival-facts-bar" class="dest-facts-grid" style="margin-bottom:1rem;"></div>
+            <div id="phrasebook-grid" class="booking-results-grid"></div>
+          </div>
+
+          <!-- TAB 3: GROUP EXPENSE SPLITTER & FX CONVERTER -->
+          <div id="ctab-splitter" class="ctab-panel" hidden>
+            <form id="split-expense-form" class="booking-search-grid" style="margin-bottom:0.85rem;">
+              <div class="form-group">
+                <label for="split-title">Expense</label>
+                <input type="text" id="split-title" placeholder="e.g., Hotel / Dinner / Cab" required />
+              </div>
+              <div class="form-group">
+                <label for="split-paid-by">Paid By</label>
+                <input type="text" id="split-paid-by" value="Shubham" required />
+              </div>
+              <div class="form-group">
+                <label for="split-amount">Amount</label>
+                <input type="number" id="split-amount" step="0.01" placeholder="120" required />
+              </div>
+              <div class="form-group">
+                <label for="split-members">Split Between (comma separated)</label>
+                <input type="text" id="split-members" value="Shubham, Aarav, Riya" required />
+              </div>
+              <div class="form-group" style="display:flex;align-items:flex-end;">
+                <button type="submit" class="btn btn-primary btn-sm" style="width:100%;">Add Split</button>
+              </div>
+            </form>
+            <div id="split-settlement-box" class="checkout-preview-box"></div>
+            <div id="split-list-grid" class="booking-results-grid"></div>
+          </div>
+
+          <!-- TAB 4: GAMIFIED NOMAD PASSPORT -->
+          <div id="ctab-passport" class="ctab-panel" hidden>
+            <div id="passport-summary-bar" class="dest-facts-grid" style="margin-bottom:1rem;"></div>
+            <div id="passport-stamps-grid" class="booking-wallet-grid"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- TRIP COMPARISON SECTION -->
     <section id="compare-section" class="compare-section">
       <div class="container">
@@ -1064,6 +1143,25 @@
       <p id="lightbox-caption" class="lightbox-caption"></p>
     </div>
   </div>
+
+  <!-- FLOATING AI COPILOT BUTTON & DRAWER -->
+  <button type="button" id="copilot-fab" class="copilot-fab" aria-label="Open AI Trip Copilot">AI Copilot</button>
+
+  <aside id="copilot-drawer" class="copilot-drawer card" aria-label="AI Trip Copilot" hidden>
+    <div class="modal-header" style="margin-bottom:0.65rem;">
+      <div>
+        <span class="eyebrow">Live Schedule Editor</span>
+        <h3 style="margin:0;">AI Trip Copilot</h3>
+      </div>
+      <button type="button" id="close-copilot-btn" class="btn btn-ghost btn-sm">Close</button>
+    </div>
+    <p style="font-size:0.82rem;margin-bottom:0.75rem;">Tell the Copilot how to reshape your active trip—it rewrites your itinerary and updates the map automatically.</p>
+    <div id="copilot-chat-log" class="copilot-chat-log"></div>
+    <form id="copilot-form" style="display:flex;gap:0.45rem;margin-top:0.65rem;">
+      <input type="text" id="copilot-input" placeholder="e.g., Make Day 2 rainy-day indoor friendly..." required />
+      <button type="submit" id="copilot-send-btn" class="btn btn-primary btn-sm">Apply</button>
+    </form>
+  </aside>
 
   <!-- FLOATING BACK-TO-TOP BUTTON -->
   <button type="button" id="back-to-top-btn" class="back-to-top-btn" aria-label="Scroll back to top" hidden>↑</button>
