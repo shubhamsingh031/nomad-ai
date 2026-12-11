@@ -5831,3 +5831,81 @@ function initWanderlustFeed() {
   refreshSwitcherOptions();
   loadNotesForActiveTrip();
 })();
+
+// PERFORMANCE & GLITCH FIXES: REQUEST COALESCER, ASYNC IMAGES & MAP RECOVERY
+(function initNomadPerformanceAndGlitchFixes() {
+  if (window.__nomadPerfPatchLoaded) return;
+  window.__nomadPerfPatchLoaded = true;
+
+  // 1. In-Flight GET Request Coalescer (eliminates duplicate concurrent /api/trips calls)
+  const inFlightGets = new Map();
+  const recentGetCache = new Map();
+  const baseFetch = window.fetch.bind(window);
+
+  window.fetch = function (input, init) {
+    const method = (init?.method || (typeof input === "object" && input?.method) || "GET").toUpperCase();
+    const url = typeof input === "string" ? input : input?.url || "";
+
+    const isCoalesceTarget =
+      method === "GET" &&
+      url.includes("/api/") &&
+      !url.includes("/recommendations/fresh") &&
+      !url.includes("/map/geocode");
+
+    if (!isCoalesceTarget) {
+      return baseFetch(input, init);
+    }
+
+    const now = Date.now();
+    const cached = recentGetCache.get(url);
+    if (cached && now - cached.ts < 450) {
+      return Promise.resolve(cached.res.clone());
+    }
+
+    if (inFlightGets.has(url)) {
+      return inFlightGets.get(url).then((res) => res.clone());
+    }
+
+    const reqPromise = baseFetch(input, init)
+      .then((res) => {
+        if (res.ok) {
+          recentGetCache.set(url, { ts: Date.now(), res: res.clone() });
+        }
+        return res;
+      })
+      .finally(() => {
+        inFlightGets.delete(url);
+      });
+
+    inFlightGets.set(url, reqPromise);
+    return reqPromise.then((res) => res.clone());
+  };
+
+  // 2. Fix Leaflet Map Gray/Blank Tiles When Switching Back to Trip & Map Studio
+  function refreshMapViewport() {
+    requestAnimationFrame(() => {
+      window.dispatchEvent(new Event("resize"));
+      setTimeout(() => window.dispatchEvent(new Event("resize")), 180);
+    });
+  }
+
+  new MutationObserver((mutations) => {
+    for (const m of mutations) {
+      if (m.attributeName === "data-studio-view") {
+        const view = document.body.getAttribute("data-studio-view");
+        if (view === "studio" || view === "all") {
+          refreshMapViewport();
+        }
+      }
+    }
+  }).observe(document.body, { attributes: true, attributeFilter: ["data-studio-view"] });
+
+  // 3. Enforce Non-Blocking Async Image Decoding Across Existing & New Images
+  function optimizeImages(root = document) {
+    root.querySelectorAll("img:not([decoding])").forEach((img) => {
+      img.decoding = "async";
+    });
+  }
+  optimizeImages();
+  setInterval(() => optimizeImages(), 3000);
+})();

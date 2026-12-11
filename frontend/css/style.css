@@ -4444,3 +4444,42 @@ body[data-studio-view="toolkit"] #bookings-section {
     max-width: 65%;
   }
 }
+
+/* ==================== PERFORMANCE & GLITCH FIXES (LAYOUT CONTAINMENT & ALIGNMENT) ==================== */
+.offline-status-banner {
+  top: 68px !important;
+}
+
+.card,
+.rec-card-v2,
+.booking-option-card,
+.itinerary-item {
+  contain: layout style;
+}
+
+.hero-cinema-bg img,
+.workspace-cover-banner img,
+.rec-card-media img {
+  will-change: transform;
+}
+
+/* Prevent horizontal overflow in compact timeline & switcher controls */
+.timeline-item-controls {
+  max-width: 100%;
+}
+
+.studio-stage-inner {
+  min-height: 40px;
+}
+
+@media (max-width: 768px) {
+  .offline-status-banner {
+    top: 60px !important;
+  }
+  .copilot-fab {
+    z-index: 89;
+  }
+  .back-to-top-btn {
+    bottom: calc(4.85rem + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}

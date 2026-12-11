@@ -1,5 +1,5 @@
-﻿const SHELL_CACHE = "nomad-ai-shell-v1";
-const DATA_CACHE = "nomad-ai-data-v1";
+﻿const SHELL_CACHE = "nomad-ai-shell-v2";
+const DATA_CACHE = "nomad-ai-data-v2";
 
 const SHELL_ASSETS = [
   "./",
@@ -69,3 +69,4 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+

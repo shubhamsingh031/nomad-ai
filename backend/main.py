@@ -1551,3 +1551,14 @@ def save_trip_notes_endpoint(
         "content": row.content,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
     }
+
+
+# ---------------------------------------------------------------------------
+# PERFORMANCE & RELIABILITY PATCH: GZIP COMPRESSION & FULL TABLE SYNC
+# ---------------------------------------------------------------------------
+from fastapi.middleware.gzip import GZipMiddleware as _NomadGZip
+
+if not any(m.cls is _NomadGZip for m in app.user_middleware):
+    app.add_middleware(_NomadGZip, minimum_size=800)
+
+models.Base.metadata.create_all(bind=database.engine)
