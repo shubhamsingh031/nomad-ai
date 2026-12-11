@@ -3492,3 +3492,28 @@ body {
     grid-template-columns: 1fr !important;
   }
 }
+
+/* ==================== PART 5: PWA INSTALL & OFFLINE AIRPLANE MODE ==================== */
+.offline-status-banner {
+  position: sticky;
+  top: 58px;
+  z-index: 88;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.55rem 1rem;
+  background: linear-gradient(90deg, #b45309, #c2410c);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: var(--shadow-sm);
+}
+
+@media all and (display-mode: standalone) {
+  #pwa-install-btn {
+    display: none !important;
+  }
+}

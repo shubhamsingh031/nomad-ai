@@ -4422,3 +4422,92 @@ function initWanderlustFeed() {
 
   syncVisaFromTrip();
 })();
+
+// --------------------------------------------------------------------------
+// PART 5: INSTALLABLE PWA & OFFLINE SERVICE WORKER CONTROLLER
+// --------------------------------------------------------------------------
+(function initPwaAndOfflineSupport() {
+  const installBtn = document.getElementById("pwa-install-btn");
+  const offlineBanner = document.getElementById("offline-status-banner");
+  const loadPocketBtn = document.getElementById("load-pocket-offline-btn");
+  let deferredInstallPrompt = null;
+
+  // 1. Register Offline Service Worker
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+
+  // 2. Capture Browser Install Prompt (Chrome, Edge, Android)
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    if (installBtn) {
+      installBtn.hidden = false;
+      installBtn.textContent = "Install App";
+    }
+  });
+
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    if (installBtn) installBtn.hidden = true;
+    showToast("NOMAD AI installed to your device!", "success");
+  });
+
+  installBtn?.addEventListener("click", async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice.catch(() => null);
+      if (choice?.outcome === "accepted") {
+        deferredInstallPrompt = null;
+      }
+      return;
+    }
+
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (isIos) {
+      showToast("On iPhone/iPad: tap Share in Safari, then choose 'Add to Home Screen'.", "info");
+    } else {
+      showToast("Open browser menu (⋮) and choose 'Install NOMAD AI' or 'Add to Home Screen'.", "info");
+    }
+  });
+
+  // 3. Live Online / Offline Airplane-Mode Detection
+  function syncNetworkBanner() {
+    if (!offlineBanner) return;
+    offlineBanner.hidden = navigator.onLine;
+  }
+
+  window.addEventListener("online", () => {
+    syncNetworkBanner();
+    showToast("Back online — cloud sync restored.", "success");
+  });
+
+  window.addEventListener("offline", () => {
+    syncNetworkBanner();
+    showToast("You are offline. Cached trips & E-Tickets remain available.", "info");
+  });
+
+  loadPocketBtn?.addEventListener("click", () => {
+    try {
+      const raw = localStorage.getItem("nomad_offline_pocket_trip");
+      if (!raw) {
+        showToast("No Offline Pocket trip saved yet. Click 'Save Offline Pocket' while online.", "error");
+        return;
+      }
+      const savedTrip = JSON.parse(raw);
+      if (typeof renderTripWorkspace === "function") {
+        renderTripWorkspace(savedTrip);
+      } else if (appState) {
+        appState.trip = savedTrip;
+      }
+      document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth" });
+      showToast(`Loaded ${savedTrip.destination || "saved trip"} from Offline Pocket!`, "success");
+    } catch {
+      showToast("Could not read Offline Pocket storage.", "error");
+    }
+  });
+
+  syncNetworkBanner();
+})();

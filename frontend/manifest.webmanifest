@@ -1,0 +1,36 @@
+{
+  "name": "NOMAD AI — Editorial Travel Studio",
+  "short_name": "NOMAD AI",
+  "description": "AI-powered travel architect, interactive map studio, simulated booking wallet, and offline travel companion.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#070b14",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "./icons/nomad-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Plan a New Trip",
+      "short_name": "Planner",
+      "url": "./index.html#planner"
+    },
+    {
+      "name": "My E-Ticket Wallet",
+      "short_name": "Bookings",
+      "url": "./index.html#booking-section"
+    },
+    {
+      "name": "Interactive Route Map",
+      "short_name": "Map Studio",
+      "url": "./index.html#map-section"
+    }
+  ]
+}

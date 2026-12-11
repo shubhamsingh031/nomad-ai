@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="nomadBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f766e"/>
+      <stop offset="55%" stop-color="#0d5c54"/>
+      <stop offset="100%" stop-color="#c2410c"/>
+    </linearGradient>
+    <linearGradient id="needleGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#nomadBg)"/>
+  <circle cx="256" cy="256" r="168" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="10"/>
+  <circle cx="256" cy="256" r="136" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="4" stroke-dasharray="12 10"/>
+  <polygon points="344,168 292,292 168,344 220,220" fill="url(#needleGold)"/>
+  <polygon points="344,168 292,292 256,256" fill="#ffffff" opacity="0.92"/>
+  <circle cx="256" cy="256" r="18" fill="#070b14" stroke="#ffffff" stroke-width="6"/>
+</svg>
