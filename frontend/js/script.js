@@ -2484,3 +2484,156 @@ function initWanderlustFeed() {
     }
   });
 }
+
+// --------------------------------------------------------------------------
+// 15. PHASE 13: PHOTO LIGHTBOX, SCROLL-SPY & MICRO-INTERACTIONS
+// --------------------------------------------------------------------------
+(function initPhase13Polish() {
+  // A. In-App Destination Photo Lightbox
+  const lightbox = document.getElementById("photo-lightbox");
+  const lbImg = document.getElementById("lightbox-img");
+  const lbCaption = document.getElementById("lightbox-caption");
+  const lbCounter = document.getElementById("lightbox-counter");
+  const lbOrigLink = document.getElementById("lightbox-original-link");
+  const lbCloseBtn = document.getElementById("lightbox-close-btn");
+  const lbPrevBtn = document.getElementById("lightbox-prev-btn");
+  const lbNextBtn = document.getElementById("lightbox-next-btn");
+  const photosGrid = document.getElementById("dest-guide-photos");
+
+  let lbPhotos = [];
+  let lbIndex = 0;
+
+  function showLightboxAt(index) {
+    if (!lightbox || !lbPhotos.length) return;
+    lbIndex = (index + lbPhotos.length) % lbPhotos.length;
+    const item = lbPhotos[lbIndex];
+    if (lbImg) {
+      lbImg.src = item.full_url || item.thumb_url;
+      lbImg.alt = item.caption || "Destination photo";
+    }
+    if (lbCaption) lbCaption.textContent = item.caption || "";
+    if (lbCounter) lbCounter.textContent = `${lbIndex + 1} / ${lbPhotos.length}`;
+    if (lbOrigLink) lbOrigLink.href = item.full_url || item.thumb_url || "#";
+    lightbox.hidden = false;
+  }
+
+  function closeLightbox() {
+    if (lightbox) lightbox.hidden = true;
+  }
+
+  photosGrid?.addEventListener("click", (event) => {
+    const anchor = event.target.closest(".dest-photo-card a");
+    if (!anchor) return;
+    const guides = appState?.destinationGuide?.photos;
+    if (!Array.isArray(guides) || !guides.length) return;
+
+    event.preventDefault();
+    lbPhotos = guides;
+    const allCards = Array.from(photosGrid.querySelectorAll(".dest-photo-card a"));
+    const clickedIdx = Math.max(0, allCards.indexOf(anchor));
+    showLightboxAt(clickedIdx);
+  });
+
+  lbPrevBtn?.addEventListener("click", () => showLightboxAt(lbIndex - 1));
+  lbNextBtn?.addEventListener("click", () => showLightboxAt(lbIndex + 1));
+  lbCloseBtn?.addEventListener("click", closeLightbox);
+  lightbox?.addEventListener("click", (event) => {
+    if (event.target === lightbox) closeLightbox();
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (!lightbox || lightbox.hidden) return;
+    if (event.key === "Escape") closeLightbox();
+    if (event.key === "ArrowLeft") showLightboxAt(lbIndex - 1);
+    if (event.key === "ArrowRight") showLightboxAt(lbIndex + 1);
+  });
+
+  // B. Active Scroll-Spy for Desktop Nav & Mobile Floating Dock
+  const sectionIds = [
+    "wanderlust-section",
+    "planner",
+    "discover-section",
+    "workspace",
+    "compare-section",
+    "map-section",
+  ];
+  const navLinks = Array.from(
+    document.querySelectorAll(".main-nav .nav-link, .mobile-bottom-nav .mobile-nav-item")
+  );
+
+  function setActiveNavHash(hash) {
+    navLinks.forEach((link) => {
+      const href = link.getAttribute("href");
+      const matches =
+        href === hash ||
+        (hash === "#compare-section" && href === "#workspace");
+      link.classList.toggle("is-active", Boolean(matches));
+    });
+  }
+
+  if ("IntersectionObserver" in window) {
+    const spyObserver = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+        if (visible?.target?.id) {
+          setActiveNavHash(`#${visible.target.id}`);
+        }
+      },
+      { rootMargin: "-25% 0px -55% 0px", threshold: [0.1, 0.35] }
+    );
+    sectionIds.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) spyObserver.observe(el);
+    });
+
+    // Subtle Scroll-Reveal for Cards
+    const revealObserver = new IntersectionObserver(
+      (entries, obs) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            obs.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.08 }
+    );
+    document.querySelectorAll(".card, .hero-mini-card").forEach((el) => {
+      el.classList.add("reveal-ready");
+      revealObserver.observe(el);
+    });
+  }
+
+  // C. Floating Back-to-Top Button
+  const topBtn = document.getElementById("back-to-top-btn");
+  if (topBtn) {
+    window.addEventListener(
+      "scroll",
+      () => {
+        topBtn.hidden = window.scrollY < 520;
+      },
+      { passive: true }
+    );
+    topBtn.addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
+
+  // D. Color-Code Itinerary Items by Category Automatically
+  const itineraryList = document.getElementById("itinerary-list");
+  if (itineraryList && "MutationObserver" in window) {
+    const tagCategories = () => {
+      itineraryList.querySelectorAll(".itinerary-item").forEach((li) => {
+        const txt = li.textContent.toLowerCase();
+        if (txt.includes("accommodation")) li.dataset.cat = "accommodation";
+        else if (txt.includes("transport")) li.dataset.cat = "transport";
+        else if (txt.includes("food")) li.dataset.cat = "food";
+        else li.dataset.cat = "activities";
+      });
+    };
+    tagCategories();
+    new MutationObserver(tagCategories).observe(itineraryList, { childList: true });
+  }
+})();

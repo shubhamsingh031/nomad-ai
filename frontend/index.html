@@ -90,6 +90,21 @@
             </a>
           </div>
 
+          <div class="hero-visual-strip" aria-label="Featured destinations preview">
+            <a href="#wanderlust-section" class="hero-visual-tile">
+              <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Mount_Everest_as_seen_from_Drukair2_PLW_edit.jpg?width=640" alt="Himalayan peaks in Nepal" loading="lazy" />
+              <span class="hero-visual-label">Himalayas · Nepal</span>
+            </a>
+            <a href="#wanderlust-section" class="hero-visual-tile">
+              <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Fushimi_Inari_Taisha_shrine_in_Kyoto,_Japan.jpg?width=640" alt="Fushimi Inari torii gates in Kyoto" loading="lazy" />
+              <span class="hero-visual-label">Kyoto · Japan</span>
+            </a>
+            <a href="#wanderlust-section" class="hero-visual-tile">
+              <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Positano_panorama.jpg?width=640" alt="Cliffside coast in Positano, Italy" loading="lazy" />
+              <span class="hero-visual-label">Amalfi · Italy</span>
+            </a>
+          </div>
+
           <div class="hero-feature-cards">
             <div class="hero-mini-card">
               <span class="hero-mini-kicker">01 / Visual Guides</span>
@@ -814,6 +829,30 @@
       <span>Map</span>
     </a>
   </nav>
+
+  <!-- ==================== FULLSCREEN PHOTO LIGHTBOX ==================== -->
+  <div id="photo-lightbox" class="lightbox-backdrop" role="dialog" aria-modal="true" aria-label="Destination photo viewer" hidden>
+    <div class="lightbox-shell">
+      <div class="lightbox-topbar">
+        <span id="lightbox-counter" class="lightbox-counter">1 / 4</span>
+        <div class="lightbox-top-actions">
+          <a id="lightbox-original-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Open Full Res</a>
+          <button type="button" id="lightbox-close-btn" class="btn btn-ghost btn-sm lightbox-close" aria-label="Close photo viewer">Close ✕</button>
+        </div>
+      </div>
+
+      <div class="lightbox-stage">
+        <button type="button" id="lightbox-prev-btn" class="lightbox-nav-btn" aria-label="Previous photo">‹</button>
+        <img id="lightbox-img" src="" alt="" />
+        <button type="button" id="lightbox-next-btn" class="lightbox-nav-btn" aria-label="Next photo">›</button>
+      </div>
+
+      <p id="lightbox-caption" class="lightbox-caption"></p>
+    </div>
+  </div>
+
+  <!-- FLOATING BACK-TO-TOP BUTTON -->
+  <button type="button" id="back-to-top-btn" class="back-to-top-btn" aria-label="Scroll back to top" hidden>↑</button>
 
   <!-- Leaflet.js Interactive Map Library (loaded before script.js) -->
   <script
