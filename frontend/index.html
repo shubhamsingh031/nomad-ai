@@ -44,6 +44,7 @@
         <a href="#discover-section" class="nav-link">AI Match</a>
         <a href="#workspace" class="nav-link">Workspace</a>
         <a href="#booking-section" class="nav-link">Bookings</a>
+        <a href="#finance-command-section" class="nav-link">FX &amp; Budget</a>
         <a href="#compare-section" class="nav-link">Compare</a>
         <a href="#map-section" class="nav-link">Route Map</a>
       </nav>
@@ -787,6 +788,107 @@
           </div>
 
           <div id="booking-wallet-grid" class="booking-wallet-grid" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PART 3: LIVE CURRENCY CONVERTER & BUDGET BURN-RATE ANALYTICS -->
+    <section id="finance-command-section" class="booking-section">
+      <div class="container">
+        <div class="card finance-studio-card">
+          <div class="booking-hub-header">
+            <div>
+              <span class="eyebrow">Financial Intelligence &amp; FX Desk</span>
+              <h2>Budget Burn-Rate &amp; Live Currency Converter</h2>
+              <p>Track category allocation, compare planned spend against confirmed E-Tickets, and convert currencies in real time.</p>
+            </div>
+            <span id="fx-rate-source-badge" class="status-badge is-active">Live FX Ready</span>
+          </div>
+
+          <div class="finance-studio-grid">
+            <!-- LEFT: BURN-RATE DONUT CHART & TELEMETRY -->
+            <div class="finance-panel-box">
+              <div id="budget-alert-banner" class="budget-alert-banner" hidden></div>
+
+              <div class="donut-layout">
+                <div id="budget-donut-ring" class="budget-donut-ring" role="img" aria-label="Budget category breakdown chart">
+                  <div class="budget-donut-hole">
+                    <strong id="donut-center-pct">0%</strong>
+                    <span>Budget Used</span>
+                  </div>
+                </div>
+
+                <div class="donut-legend-list" id="donut-legend-list">
+                  <div class="legend-row"><span class="legend-dot" style="background:#d97706;"></span><span>Accommodation</span><strong id="leg-accommodation">0</strong></div>
+                  <div class="legend-row"><span class="legend-dot" style="background:#0284c7;"></span><span>Transport</span><strong id="leg-transport">0</strong></div>
+                  <div class="legend-row"><span class="legend-dot" style="background:#d95d39;"></span><span>Food &amp; Dining</span><strong id="leg-food">0</strong></div>
+                  <div class="legend-row"><span class="legend-dot" style="background:#0f766e;"></span><span>Activities</span><strong id="leg-activities">0</strong></div>
+                </div>
+              </div>
+
+              <div class="dest-facts-grid" style="margin-top:1rem;">
+                <div class="fact-tile"><strong>Target Budget</strong><span id="fin-target-budget">--</span></div>
+                <div class="fact-tile"><strong>Planned Spend</strong><span id="fin-planned-spend">--</span></div>
+                <div class="fact-tile"><strong>Wallet E-Tickets</strong><span id="fin-booked-spend">--</span></div>
+                <div class="fact-tile"><strong>Daily Burn / Safe</strong><span id="fin-daily-burn">--</span></div>
+              </div>
+            </div>
+
+            <!-- RIGHT: INTERACTIVE LIVE CURRENCY CONVERTER -->
+            <div class="finance-panel-box">
+              <h3 style="margin-top:0;margin-bottom:0.65rem;">Instant Travel Currency Converter</h3>
+              <div class="fx-converter-row">
+                <div class="form-group">
+                  <label for="fx-amount-input">Amount</label>
+                  <input type="number" id="fx-amount-input" value="100" min="0" step="any" />
+                </div>
+                <div class="form-group">
+                  <label for="fx-from-select">From</label>
+                  <select id="fx-from-select">
+                    <option value="USD" selected>USD ($)</option>
+                    <option value="INR">INR (&#8377;)</option>
+                    <option value="EUR">EUR (&euro;)</option>
+                    <option value="GBP">GBP (&pound;)</option>
+                    <option value="JPY">JPY (&yen;)</option>
+                    <option value="NPR">NPR (Rs)</option>
+                    <option value="THB">THB (&#3647;)</option>
+                    <option value="AED">AED</option>
+                    <option value="SGD">SGD</option>
+                    <option value="AUD">AUD</option>
+                  </select>
+                </div>
+                <button type="button" id="fx-swap-btn" class="btn btn-secondary btn-sm fx-swap-btn" title="Swap currencies" aria-label="Swap currencies">&#8644;</button>
+                <div class="form-group">
+                  <label for="fx-to-select">To</label>
+                  <select id="fx-to-select">
+                    <option value="INR" selected>INR (&#8377;)</option>
+                    <option value="USD">USD ($)</option>
+                    <option value="EUR">EUR (&euro;)</option>
+                    <option value="GBP">GBP (&pound;)</option>
+                    <option value="JPY">JPY (&yen;)</option>
+                    <option value="NPR">NPR (Rs)</option>
+                    <option value="THB">THB (&#3647;)</option>
+                    <option value="AED">AED</option>
+                    <option value="SGD">SGD</option>
+                    <option value="AUD">AUD</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="fx-result-display">
+                <span id="fx-converted-output" class="fx-big-number">8,450.00 INR</span>
+                <span id="fx-unit-rate-text" class="fx-rate-caption">1 USD = 84.5000 INR</span>
+              </div>
+
+              <div class="fx-preset-pills" id="fx-preset-pills">
+                <button type="button" class="mood-pill" data-fx-amt="50">50</button>
+                <button type="button" class="mood-pill" data-fx-amt="100">100</button>
+                <button type="button" class="mood-pill" data-fx-amt="500">500</button>
+                <button type="button" class="mood-pill" data-fx-amt="1000">1,000</button>
+                <button type="button" id="fx-sync-budget-btn" class="btn btn-ghost btn-sm">Convert Trip Budget</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>

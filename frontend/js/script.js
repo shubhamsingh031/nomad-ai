@@ -4148,3 +4148,159 @@ function initWanderlustFeed() {
   });
   decorateTimeline();
 })();
+
+// --------------------------------------------------------------------------
+// PART 3: LIVE CURRENCY CONVERTER & BUDGET BURN-RATE ANALYTICS
+// --------------------------------------------------------------------------
+(function initFinanceAndFxStudio() {
+  const amtInput = document.getElementById("fx-amount-input");
+  const fromSel = document.getElementById("fx-from-select");
+  const toSel = document.getElementById("fx-to-select");
+  const swapBtn = document.getElementById("fx-swap-btn");
+  const outEl = document.getElementById("fx-converted-output");
+  const rateCapEl = document.getElementById("fx-unit-rate-text");
+  const badgeEl = document.getElementById("fx-rate-source-badge");
+  if (!amtInput || !fromSel || !toSel) return;
+
+  const ratesCache = {};
+
+  async function fetchRatesFor(base) {
+    const code = (base || "USD").toUpperCase();
+    if (ratesCache[code]) return ratesCache[code];
+    try {
+      const res = await apiRequest(`/finance/rates?base=${encodeURIComponent(code)}`, { method: "GET" });
+      ratesCache[code] = res;
+      return res;
+    } catch {
+      return { base: code, source: "reference", rates: { USD: 1, INR: 84.5, EUR: 0.92, GBP: 0.79, JPY: 153.5, NPR: 135.2, THB: 34.4, AED: 3.67, SGD: 1.34, AUD: 1.54 } };
+    }
+  }
+
+  async function updateFxCalculation() {
+    const amount = Math.max(0, Number(amtInput.value || 0));
+    const fromCode = fromSel.value || "USD";
+    const toCode = toSel.value || "INR";
+
+    const data = await fetchRatesFor(fromCode);
+    const rate = fromCode === toCode ? 1.0 : Number(data?.rates?.[toCode] || 1.0);
+    const converted = amount * rate;
+
+    if (outEl) {
+      outEl.textContent = `${converted.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${toCode}`;
+    }
+    if (rateCapEl) {
+      rateCapEl.textContent = `1 ${fromCode} = ${rate.toFixed(4)} ${toCode}`;
+    }
+    if (badgeEl) {
+      badgeEl.textContent = data?.source === "live" ? "Live Market FX" : "Reference FX";
+    }
+  }
+
+  async function refreshBudgetBurnChart() {
+    const tripId = appState?.trip?.id;
+    if (!tripId) return;
+    try {
+      const s = await apiRequest(`/trips/${encodeURIComponent(tripId)}/finance-summary`, { method: "GET" });
+      const curr = s.currency || "USD";
+      const cats = s.categories || {};
+      const total = Math.max(0, Number(s.planned_total || 0));
+
+      document.getElementById("fin-target-budget").textContent = `${curr} ${Number(s.budget || 0).toLocaleString()}`;
+      document.getElementById("fin-planned-spend").textContent = `${curr} ${total.toLocaleString()}`;
+      document.getElementById("fin-booked-spend").textContent = `${curr} ${Number(s.booked_total || 0).toLocaleString()} (${s.booked_count || 0})`;
+      document.getElementById("fin-daily-burn").textContent = `${curr} ${Number(s.daily_burn || 0).toLocaleString()} / ${Number(s.daily_allowance || 0).toLocaleString()}`;
+
+      document.getElementById("leg-accommodation").textContent = `${curr} ${Number(cats.accommodation || 0).toLocaleString()}`;
+      document.getElementById("leg-transport").textContent = `${curr} ${Number(cats.transport || 0).toLocaleString()}`;
+      document.getElementById("leg-food").textContent = `${curr} ${Number(cats.food || 0).toLocaleString()}`;
+      document.getElementById("leg-activities").textContent = `${curr} ${Number(cats.activities || 0).toLocaleString()}`;
+
+      const pctEl = document.getElementById("donut-center-pct");
+      if (pctEl) pctEl.textContent = `${s.utilization_pct || 0}%`;
+
+      // Build conic-gradient segments
+      const ringEl = document.getElementById("budget-donut-ring");
+      if (ringEl) {
+        if (total <= 0) {
+          ringEl.style.background = "conic-gradient(var(--bg-subtle) 0deg 360deg)";
+        } else {
+          const degAcc = (Number(cats.accommodation || 0) / total) * 360;
+          const degTrn = (Number(cats.transport || 0) / total) * 360;
+          const degFod = (Number(cats.food || 0) / total) * 360;
+          const d1 = degAcc;
+          const d2 = d1 + degTrn;
+          const d3 = d2 + degFod;
+          ringEl.style.background = `conic-gradient(#d97706 0deg ${d1}deg, #0284c7 ${d1}deg ${d2}deg, #d95d39 ${d2}deg ${d3}deg, #0f766e ${d3}deg 360deg)`;
+        }
+      }
+
+      // Overspend / Warning Alert Banner
+      const alertEl = document.getElementById("budget-alert-banner");
+      if (alertEl) {
+        if (s.status === "overspent") {
+          alertEl.hidden = false;
+          alertEl.className = "budget-alert-banner";
+          alertEl.textContent = `Overspend Alert: Planned itinerary exceeds your target budget by ${curr} ${Math.abs(Number(s.remaining || 0)).toLocaleString()}.`;
+        } else if (s.status === "warning") {
+          alertEl.hidden = false;
+          alertEl.className = "budget-alert-banner is-warning";
+          alertEl.textContent = `Budget Watch: ${s.utilization_pct}% of your target budget is allocated (${curr} ${Number(s.remaining || 0).toLocaleString()} buffer left).`;
+        } else {
+          alertEl.hidden = true;
+        }
+      }
+    } catch {}
+  }
+
+  amtInput.addEventListener("input", updateFxCalculation);
+  fromSel.addEventListener("change", updateFxCalculation);
+  toSel.addEventListener("change", updateFxCalculation);
+
+  swapBtn?.addEventListener("click", () => {
+    const tmp = fromSel.value;
+    fromSel.value = toSel.value;
+    toSel.value = tmp;
+    updateFxCalculation();
+  });
+
+  document.getElementById("fx-preset-pills")?.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-fx-amt]");
+    if (!chip) return;
+    amtInput.value = chip.dataset.fxAmt;
+    updateFxCalculation();
+  });
+
+  document.getElementById("fx-sync-budget-btn")?.addEventListener("click", () => {
+    if (!appState?.trip) {
+      showToast("Generate or load a trip first to convert its budget.", "error");
+      return;
+    }
+    amtInput.value = String(appState.trip.budget || 1000);
+    if (Array.from(fromSel.options).some((o) => o.value === appState.trip.currency)) {
+      fromSel.value = appState.trip.currency;
+    }
+    toSel.value = appState.trip.currency === "INR" ? "USD" : "INR";
+    updateFxCalculation();
+  });
+
+  // Auto-refresh Burn-Rate Chart when trip data or bookings change via API
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async function (...args) {
+    const res = await origFetch(...args);
+    try {
+      const url = typeof args[0] === "string" ? args[0] : args[0]?.url || "";
+      if (
+        res.ok &&
+        !url.includes("/finance-summary") &&
+        !url.includes("/finance/rates") &&
+        (url.includes("/api/trips/") || url.includes("/api/bookings"))
+      ) {
+        setTimeout(refreshBudgetBurnChart, 180);
+      }
+    } catch {}
+    return res;
+  };
+
+  updateFxCalculation();
+  refreshBudgetBurnChart();
+})();

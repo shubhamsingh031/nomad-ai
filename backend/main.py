@@ -1204,3 +1204,137 @@ def reorder_trip_activities(
             for a in ordered
         ],
     }
+
+
+# ---------------------------------------------------------------------------
+# PART 3: LIVE CURRENCY CONVERTER & BUDGET BURN-RATE ANALYTICS
+# ---------------------------------------------------------------------------
+_USD_REFERENCE_RATES = {
+    "USD": 1.0,
+    "INR": 84.50,
+    "EUR": 0.92,
+    "GBP": 0.79,
+    "JPY": 153.50,
+    "NPR": 135.20,
+    "THB": 34.40,
+    "AED": 3.67,
+    "SGD": 1.34,
+    "AUD": 1.54,
+    "CAD": 1.40,
+    "CHF": 0.88,
+}
+
+
+def _get_rates_for_base(base_currency: str) -> tuple[dict[str, float], str]:
+    import json as _fx_json
+    import urllib.request as _fx_req
+
+    base = base_currency.strip().upper() or "USD"
+    if base not in _USD_REFERENCE_RATES:
+        base = "USD"
+
+    url = f"https://open.er-api.com/v6/latest/{base}"
+    try:
+        req = _fx_req.Request(url, headers={"User-Agent": "NOMAD-AI-Finance/1.0"})
+        with _fx_req.urlopen(req, timeout=5) as resp:
+            data = _fx_json.loads(resp.read().decode("utf-8"))
+        if data.get("result") == "success" and isinstance(data.get("rates"), dict):
+            rates = {k: float(data["rates"][k]) for k in _USD_REFERENCE_RATES if k in data["rates"]}
+            if len(rates) >= 5:
+                return rates, "live"
+    except Exception:
+        pass
+
+    base_in_usd = _USD_REFERENCE_RATES.get(base, 1.0)
+    fallback_rates = {
+        code: round(rate / base_in_usd, 6)
+        for code, rate in _USD_REFERENCE_RATES.items()
+    }
+    return fallback_rates, "reference"
+
+
+@app.get("/api/finance/rates", tags=["Finance"])
+def get_exchange_rates_endpoint(base: str = "USD") -> dict:
+    """Returns live or cached reference exchange rates for major travel currencies."""
+    clean_base = base.strip().upper() if base else "USD"
+    if clean_base not in _USD_REFERENCE_RATES:
+        clean_base = "USD"
+    rates, source = _get_rates_for_base(clean_base)
+    return {
+        "base": clean_base,
+        "source": source,
+        "rates": rates,
+    }
+
+
+@app.get("/api/trips/{trip_id}/finance-summary", tags=["Finance"])
+def get_trip_finance_summary(
+    trip_id: str,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+) -> dict:
+    """Computes category breakdown, daily burn rate, and confirmed booking totals."""
+    trip = get_trip_or_404(db, trip_id, current_user)
+    curr = (trip.currency or "USD").upper()
+    rates, _ = _get_rates_for_base(curr)
+
+    category_totals = {
+        "accommodation": 0.0,
+        "transport": 0.0,
+        "food": 0.0,
+        "activities": 0.0,
+    }
+    for act in trip.activities:
+        cat = (act.category or "activities").strip().lower()
+        if cat not in category_totals:
+            cat = "activities"
+        category_totals[cat] += float(act.cost or 0.0)
+
+    planned_total = round(sum(category_totals.values()), 2)
+
+    bookings = (
+        db.query(models.Booking)
+        .filter(models.Booking.trip_id == trip.id)
+        .all()
+    )
+    booked_total = 0.0
+    for b in bookings:
+        b_curr = (b.currency or curr).upper()
+        b_amt = float(b.price or 0.0)
+        if b_curr == curr:
+            booked_total += b_amt
+        elif b_curr in rates and rates[b_curr] > 0:
+            booked_total += b_amt / rates[b_curr]
+        else:
+            booked_total += b_amt
+    booked_total = round(booked_total, 2)
+
+    days = max(1, int(trip.duration or 1))
+    budget = max(0.0, float(trip.budget or 0.0))
+    daily_allowance = round(budget / days, 2)
+    daily_burn = round(planned_total / days, 2)
+    remaining = round(budget - planned_total, 2)
+    utilization_pct = round((planned_total / budget) * 100, 1) if budget > 0 else 0.0
+
+    status_flag = "healthy"
+    if budget > 0 and planned_total > budget:
+        status_flag = "overspent"
+    elif budget > 0 and utilization_pct >= 85.0:
+        status_flag = "warning"
+
+    return {
+        "trip_id": trip.id,
+        "destination": trip.destination,
+        "currency": curr,
+        "duration": days,
+        "budget": budget,
+        "planned_total": planned_total,
+        "booked_total": booked_total,
+        "booked_count": len(bookings),
+        "remaining": remaining,
+        "daily_allowance": daily_allowance,
+        "daily_burn": daily_burn,
+        "utilization_pct": utilization_pct,
+        "status": status_flag,
+        "categories": {k: round(v, 2) for k, v in category_totals.items()},
+    }
