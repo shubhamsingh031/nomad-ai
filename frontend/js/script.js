@@ -1,0 +1,1993 @@
+/* ==========================================================================
+   NOMAD AI — Frontend Application Logic (Phase 7: UX Polish & Trip History)
+   ========================================================================== */
+
+"use strict";
+
+// --------------------------------------------------------------------------
+// 1. CONFIGURATION, APPLICATION STATE & STORAGE KEYS
+// --------------------------------------------------------------------------
+const API_BASE_URL = "http://127.0.0.1:8000/api";
+
+const STORAGE_KEYS = {
+  THEME: "nomad_ai_theme",
+  TRIP: "nomad_ai_active_trip",
+  SAVED_TRIPS: "nomad_ai_saved_trips",
+};
+
+const appState = {
+  backendOnline: false,      // Tracks whether FastAPI responded to /api/health
+  trip: null,                // Active trip details (includes server `id` when synced)
+  activities: [],            // List of { id, day, timeSlot, title, category, cost }
+  aiInsights: null,          // { aiSource, modelUsed, overview, travelTips }
+  recommendations: [],       // Latest destination options from /api/ai/recommend-destinations
+  mapData: null,             // Latest TripMapResponse from /api/trips/{id}/map
+  dbTrips: [],               // Trips fetched from PostgreSQL via GET /api/trips
+  selectedDayFilter: "all",  // "all" or a day number (1, 2, 3...)
+  savedTrips: [],            // Snapshots saved for side-by-side comparison
+};
+
+// Leaflet map instance & layer references (initialized lazily when map becomes visible)
+let leafletMap = null;
+let mapLayerGroup = null;
+let leafletMarkersByStop = new Map();
+
+// --------------------------------------------------------------------------
+// 2. DOM ELEMENT REFERENCES
+// --------------------------------------------------------------------------
+const elements = {
+  backendStatusPill: document.getElementById("backend-status-pill"),
+  openTripsBtn: document.getElementById("open-trips-btn"),
+  themeToggle: document.getElementById("theme-toggle"),
+
+  // Trip form elements
+  tripForm: document.getElementById("trip-form"),
+  tripPrompt: document.getElementById("trip-prompt"),
+  promptChips: document.getElementById("prompt-chips"),
+  origin: document.getElementById("origin"),
+  destination: document.getElementById("destination"),
+  startDate: document.getElementById("start-date"),
+  duration: document.getElementById("duration"),
+  budget: document.getElementById("budget"),
+  currency: document.getElementById("currency"),
+  travelStyle: document.getElementById("travel-style"),
+  formStatus: document.getElementById("form-status"),
+  aiGenerateBtn: document.getElementById("ai-generate-btn"),
+  manualCreateBtn: document.getElementById("manual-create-btn"),
+  resetFormBtn: document.getElementById("reset-form-btn"),
+
+  // AI Destination Discovery elements
+  discoverForm: document.getElementById("discover-form"),
+  discoverInterests: document.getElementById("discover-interests"),
+  discoverBudget: document.getElementById("discover-budget"),
+  discoverCurrency: document.getElementById("discover-currency"),
+  discoverDuration: document.getElementById("discover-duration"),
+  discoverStyle: document.getElementById("discover-style"),
+  discoverSubmitBtn: document.getElementById("discover-submit-btn"),
+  discoverStatus: document.getElementById("discover-status"),
+  discoverResults: document.getElementById("discover-results"),
+
+  // Workspace header & toolbar
+  workspaceSubtitle: document.getElementById("workspace-subtitle"),
+  tripSummaryBadge: document.getElementById("trip-summary-badge"),
+  saveCompareBtn: document.getElementById("save-compare-btn"),
+  exportJsonBtn: document.getElementById("export-json-btn"),
+  printTripBtn: document.getElementById("print-trip-btn"),
+
+  // AI Assistant & Conversational Modifier elements
+  aiAssistantCard: document.getElementById("ai-assistant-card"),
+  aiOverviewText: document.getElementById("ai-overview-text"),
+  aiSourceBadge: document.getElementById("ai-source-badge"),
+  aiTipsList: document.getElementById("ai-tips-list"),
+  aiModifyForm: document.getElementById("ai-modify-form"),
+  aiModifyInput: document.getElementById("ai-modify-input"),
+  aiModifyBtn: document.getElementById("ai-modify-btn"),
+  aiModifyStatus: document.getElementById("ai-modify-status"),
+
+  // Itinerary elements
+  activityForm: document.getElementById("activity-form"),
+  activityDay: document.getElementById("activity-day"),
+  activityTime: document.getElementById("activity-time"),
+  activityTitle: document.getElementById("activity-title"),
+  activityCategory: document.getElementById("activity-category"),
+  activityCost: document.getElementById("activity-cost"),
+  dayFilterBar: document.getElementById("day-filter-bar"),
+  itineraryEmpty: document.getElementById("itinerary-empty"),
+  itineraryList: document.getElementById("itinerary-list"),
+
+  // Budget & visual analytics elements
+  statTotalBudget: document.getElementById("stat-total-budget"),
+  statEstimatedSpend: document.getElementById("stat-estimated-spend"),
+  statRemainingBudget: document.getElementById("stat-remaining-budget"),
+  budgetUsageLabel: document.getElementById("budget-usage-label"),
+  budgetProgressbar: document.getElementById("budget-progressbar"),
+  budgetProgressFill: document.getElementById("budget-progress-fill"),
+  catAccommodation: document.getElementById("cat-accommodation"),
+  catTransport: document.getElementById("cat-transport"),
+  catFood: document.getElementById("cat-food"),
+  catActivities: document.getElementById("cat-activities"),
+  barAccommodation: document.getElementById("bar-accommodation"),
+  barTransport: document.getElementById("bar-transport"),
+  barFood: document.getElementById("bar-food"),
+  barActivities: document.getElementById("bar-activities"),
+
+  // Trip comparison elements
+  clearCompareBtn: document.getElementById("clear-compare-btn"),
+  compareEmpty: document.getElementById("compare-empty"),
+  compareTableWrapper: document.getElementById("compare-table-wrapper"),
+  compareTableBody: document.getElementById("compare-table-body"),
+
+  // Interactive Map, Route & Weather elements (Phase 6)
+  refreshMapBtn: document.getElementById("refresh-map-btn"),
+  mapStatus: document.getElementById("map-status"),
+  mapTelemetryBar: document.getElementById("map-telemetry-bar"),
+  mapOriginDistance: document.getElementById("map-origin-distance"),
+  mapRouteDistance: document.getElementById("map-route-distance"),
+  mapRouteDuration: document.getElementById("map-route-duration"),
+  mapWeatherNow: document.getElementById("map-weather-now"),
+  mapForecastStrip: document.getElementById("map-forecast-strip"),
+  mapEmptyState: document.getElementById("map-empty-state"),
+  mapCanvas: document.getElementById("map-canvas"),
+  mapStopsList: document.getElementById("map-stops-list"),
+
+  // PostgreSQL Saved Trips Modal & Toast Container (Phase 7)
+  tripsModal: document.getElementById("trips-modal"),
+  refreshTripsBtn: document.getElementById("refresh-trips-btn"),
+  closeTripsBtn: document.getElementById("close-trips-btn"),
+  tripsModalStatus: document.getElementById("trips-modal-status"),
+  savedTripsList: document.getElementById("saved-trips-list"),
+  toastContainer: document.getElementById("toast-container"),
+};
+
+// --------------------------------------------------------------------------
+// 3. BACKEND API CLIENT (FETCH + JSON MAPPING)
+// --------------------------------------------------------------------------
+
+/**
+ * Sends an HTTP JSON request to the FastAPI backend and parses the response.
+ */
+async function apiRequest(endpoint, options = {}) {
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers || {}),
+    },
+    ...options,
+  });
+
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const detail =
+      data && data.detail
+        ? typeof data.detail === "string"
+          ? data.detail
+          : JSON.stringify(data.detail)
+        : `Request failed with status ${response.status}`;
+    throw new Error(detail);
+  }
+
+  return data;
+}
+
+/**
+ * Converts a snake_case TripResponse from Python into camelCase for JS state.
+ */
+function applyServerTripToState(serverTrip) {
+  appState.trip = {
+    id: serverTrip.id,
+    origin: serverTrip.origin || "",
+    destination: serverTrip.destination,
+    startDate: serverTrip.start_date,
+    duration: serverTrip.duration,
+    budget: serverTrip.budget,
+    currency: serverTrip.currency,
+    travelStyle: serverTrip.travel_style,
+    prompt: serverTrip.prompt || "",
+  };
+
+  appState.activities = (serverTrip.activities || []).map((act) => ({
+    id: act.id,
+    day: act.day,
+    timeSlot: act.time_slot || "Flexible",
+    title: act.title,
+    category: act.category,
+    cost: act.cost,
+  }));
+}
+
+/**
+ * Updates the top-bar connection pill to reflect live API reachability.
+ */
+function updateBackendStatusPill() {
+  if (!elements.backendStatusPill) return;
+
+  elements.backendStatusPill.classList.remove("is-active", "is-offline");
+  if (appState.backendOnline) {
+    elements.backendStatusPill.textContent = "API Online";
+    elements.backendStatusPill.classList.add("is-active");
+  } else {
+    elements.backendStatusPill.textContent = "Local Mode";
+    elements.backendStatusPill.classList.add("is-offline");
+  }
+}
+
+/**
+ * Checks if the FastAPI server is reachable at startup.
+ */
+async function checkBackendHealth() {
+  try {
+    const health = await apiRequest("/health", { method: "GET" });
+    appState.backendOnline = Boolean(health && health.status === "ok");
+    console.info("NOMAD AI Backend Connected:", health);
+  } catch (error) {
+    appState.backendOnline = false;
+    console.warn("NOMAD AI Backend offline — using local browser storage.", error.message);
+  }
+  updateBackendStatusPill();
+}
+
+// --------------------------------------------------------------------------
+// 4. HELPER FUNCTIONS & TOAST NOTIFICATIONS
+// --------------------------------------------------------------------------
+
+/**
+ * Displays a non-blocking, auto-dismissing toast notification.
+ */
+function showToast(message, type = "info", durationMs = 3800) {
+  if (!elements.toastContainer) return;
+
+  const toast = document.createElement("div");
+  toast.className = `toast is-${type}`;
+  toast.textContent = message;
+
+  const dismiss = () => {
+    if (toast.parentNode) {
+      toast.parentNode.removeChild(toast);
+    }
+  };
+
+  toast.addEventListener("click", dismiss);
+  elements.toastContainer.appendChild(toast);
+
+  window.setTimeout(dismiss, durationMs);
+}
+
+function formatCurrency(amount, currencyCode = "USD") {
+  const numericAmount = Number(amount) || 0;
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: currencyCode,
+      maximumFractionDigits: 0,
+    }).format(numericAmount);
+  } catch {
+    return `${currencyCode} ${numericAmount.toLocaleString()}`;
+  }
+}
+
+function formatDurationMinutes(totalMinutes) {
+  const mins = Math.max(1, Math.round(Number(totalMinutes) || 0));
+  if (mins < 60) return `${mins} min`;
+  const hours = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem > 0 ? `${hours}h ${rem}m` : `${hours}h`;
+}
+
+function getTomorrowIsoDate() {
+  const date = new Date();
+  date.setDate(date.getDate() + 1);
+  return date.toISOString().split("T")[0];
+}
+
+function calculateBudgetTotals(activities) {
+  const totals = {
+    accommodation: 0,
+    transport: 0,
+    food: 0,
+    activities: 0,
+  };
+
+  activities.forEach((item) => {
+    if (Object.prototype.hasOwnProperty.call(totals, item.category)) {
+      totals[item.category] += Number(item.cost) || 0;
+    }
+  });
+
+  const estimatedSpend =
+    totals.accommodation + totals.transport + totals.food + totals.activities;
+
+  return { totals, estimatedSpend };
+}
+
+function showFormStatus(message, type = "") {
+  elements.formStatus.textContent = message;
+  elements.formStatus.className = "form-status";
+
+  if (type === "error") {
+    elements.formStatus.classList.add("is-error");
+  } else if (type === "success") {
+    elements.formStatus.classList.add("is-success");
+  }
+}
+
+function setInlineStatus(element, message, type = "") {
+  element.textContent = message;
+  element.className = "inline-status";
+
+  if (type === "error") {
+    element.classList.add("is-error");
+  } else if (type === "success") {
+    element.classList.add("is-success");
+  }
+}
+
+function saveStateToStorage() {
+  try {
+    localStorage.setItem(
+      STORAGE_KEYS.TRIP,
+      JSON.stringify({
+        trip: appState.trip,
+        activities: appState.activities,
+        aiInsights: appState.aiInsights,
+      })
+    );
+    localStorage.setItem(
+      STORAGE_KEYS.SAVED_TRIPS,
+      JSON.stringify(appState.savedTrips)
+    );
+  } catch (error) {
+    console.warn("Could not save data to localStorage:", error);
+  }
+}
+
+function loadStateFromStorage() {
+  try {
+    const rawTrip = localStorage.getItem(STORAGE_KEYS.TRIP);
+    if (rawTrip) {
+      const parsed = JSON.parse(rawTrip);
+      if (parsed && typeof parsed === "object") {
+        appState.trip = parsed.trip || null;
+        appState.activities = Array.isArray(parsed.activities)
+          ? parsed.activities.map((item) => ({
+              ...item,
+              timeSlot: item.timeSlot || "Flexible",
+            }))
+          : [];
+        appState.aiInsights = parsed.aiInsights || null;
+      }
+    }
+
+    const rawSaved = localStorage.getItem(STORAGE_KEYS.SAVED_TRIPS);
+    if (rawSaved) {
+      const parsedSaved = JSON.parse(rawSaved);
+      if (Array.isArray(parsedSaved)) {
+        appState.savedTrips = parsedSaved;
+      }
+    }
+  } catch (error) {
+    console.warn("Saved data was invalid and has been ignored:", error);
+  }
+}
+
+function populateTripFormFromState() {
+  if (!appState.trip) return;
+
+  elements.tripPrompt.value = appState.trip.prompt || "";
+  elements.origin.value = appState.trip.origin || "";
+  elements.destination.value = appState.trip.destination || "";
+  elements.startDate.value = appState.trip.startDate || "";
+  elements.duration.value = appState.trip.duration || 5;
+  elements.budget.value = appState.trip.budget || "";
+  elements.currency.value = appState.trip.currency || "USD";
+  elements.travelStyle.value = appState.trip.travelStyle || "balanced";
+  elements.activityDay.max = String(appState.trip.duration || 30);
+}
+
+// --------------------------------------------------------------------------
+// 5. THEME MANAGEMENT (LIGHT / DARK MODE)
+// --------------------------------------------------------------------------
+function applyTheme(theme) {
+  const isDark = theme === "dark";
+  document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
+  elements.themeToggle.textContent = isDark ? "Light Mode" : "Dark Mode";
+  elements.themeToggle.setAttribute(
+    "aria-label",
+    isDark ? "Switch to light mode" : "Switch to dark mode"
+  );
+}
+
+function initTheme() {
+  const savedTheme = localStorage.getItem(STORAGE_KEYS.THEME) || "light";
+  applyTheme(savedTheme);
+
+  elements.themeToggle.addEventListener("click", () => {
+    const current = document.documentElement.getAttribute("data-theme");
+    const nextTheme = current === "dark" ? "light" : "dark";
+    applyTheme(nextTheme);
+    localStorage.setItem(STORAGE_KEYS.THEME, nextTheme);
+  });
+}
+
+// --------------------------------------------------------------------------
+// 6. FORM VALIDATION, QUICK-FILL CHIPS & TRIP CREATION (AI + MANUAL)
+// --------------------------------------------------------------------------
+
+/**
+ * Fills the trip planner form when the user clicks a sample prompt chip.
+ */
+function handlePromptChipClick(event) {
+  const chip = event.target.closest(".prompt-chip");
+  if (!chip) return;
+
+  elements.origin.value = chip.getAttribute("data-sample-origin") || "";
+  elements.destination.value = chip.getAttribute("data-sample-dest") || "";
+  elements.duration.value = chip.getAttribute("data-sample-days") || "4";
+  elements.budget.value = chip.getAttribute("data-sample-budget") || "1000";
+  elements.currency.value = chip.getAttribute("data-sample-currency") || "USD";
+  elements.travelStyle.value = chip.getAttribute("data-sample-style") || "balanced";
+  elements.tripPrompt.value = chip.getAttribute("data-sample-prompt") || "";
+
+  if (!elements.startDate.value) {
+    elements.startDate.value = getTomorrowIsoDate();
+  }
+
+  showFormStatus(
+    `Loaded sample idea for ${elements.destination.value}. Click "Generate with AI" to build your itinerary!`,
+    "success"
+  );
+  elements.aiGenerateBtn.focus();
+}
+
+function validateAndReadTripForm() {
+  const destination = elements.destination.value.trim();
+  const origin = elements.origin.value.trim();
+  const startDate = elements.startDate.value;
+  const duration = Number(elements.duration.value);
+  const budget = Number(elements.budget.value);
+  const currency = elements.currency.value;
+  const travelStyle = elements.travelStyle.value;
+  const prompt = elements.tripPrompt.value.trim();
+
+  if (!destination) {
+    showFormStatus("Please enter a destination to create your trip.", "error");
+    elements.destination.focus();
+    return null;
+  }
+
+  if (!startDate) {
+    showFormStatus("Please select a start date for your trip.", "error");
+    elements.startDate.focus();
+    return null;
+  }
+
+  if (!Number.isInteger(duration) || duration < 1 || duration > 30) {
+    showFormStatus("Duration must be a whole number between 1 and 30 days.", "error");
+    elements.duration.focus();
+    return null;
+  }
+
+  if (Number.isNaN(budget) || budget < 50) {
+    showFormStatus("Please enter a total budget of at least 50.", "error");
+    elements.budget.focus();
+    return null;
+  }
+
+  return {
+    origin,
+    destination,
+    start_date: startDate,
+    duration,
+    budget,
+    currency,
+    travel_style: travelStyle,
+    prompt,
+  };
+}
+
+function setTripButtonsLoading(isLoading, activeLabel = "Working...") {
+  elements.aiGenerateBtn.disabled = isLoading;
+  elements.manualCreateBtn.disabled = isLoading;
+  elements.aiGenerateBtn.textContent = isLoading ? activeLabel : "Generate with AI";
+}
+
+/**
+ * Generates a full itinerary via POST /api/ai/generate-trip and saves to PostgreSQL.
+ */
+async function handleAiGenerateTrip() {
+  const payload = validateAndReadTripForm();
+  if (!payload) return;
+
+  setTripButtonsLoading(true, "Generating with Gemini AI...");
+  showFormStatus("Asking Gemini AI to design your itinerary...", "");
+
+  try {
+    const aiResponse = await apiRequest("/ai/generate-trip", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+
+    appState.backendOnline = true;
+    updateBackendStatusPill();
+
+    applyServerTripToState(aiResponse.trip);
+    appState.aiInsights = {
+      aiSource: aiResponse.ai_source,
+      modelUsed: aiResponse.model_used,
+      overview: aiResponse.overview,
+      travelTips: aiResponse.travel_tips || [],
+    };
+    appState.mapData = null;
+    appState.selectedDayFilter = "all";
+
+    elements.activityDay.max = String(payload.duration);
+    elements.activityDay.value = "1";
+    setInlineStatus(elements.aiModifyStatus, "");
+
+    saveStateToStorage();
+    renderAll();
+
+    const sourceNote =
+      aiResponse.ai_source === "gemini"
+        ? `Generated with ${aiResponse.model_used} and saved to PostgreSQL.`
+        : "Created using fallback starter estimates (Gemini servers temporarily busy).";
+
+    showFormStatus(
+      `AI itinerary for ${payload.destination} (${payload.duration} days) ready! ${sourceNote}`,
+      "success"
+    );
+    showToast(`Generated ${payload.duration}-day itinerary for ${payload.destination}.`, "success");
+
+    document.getElementById("workspace").scrollIntoView({ behavior: "smooth" });
+    await loadTripMap();
+  } catch (error) {
+    showFormStatus(
+      `AI generation failed: ${error.message}. Ensure FastAPI is running on port 8000.`,
+      "error"
+    );
+    showToast(`AI generation failed: ${error.message}`, "error");
+  } finally {
+    setTripButtonsLoading(false);
+  }
+}
+
+/**
+ * Creates a blank manual trip via POST /api/trips (with localStorage fallback).
+ */
+async function handleTripFormSubmit(event) {
+  event.preventDefault();
+
+  const payload = validateAndReadTripForm();
+  if (!payload) return;
+
+  setTripButtonsLoading(true, "Generate with AI");
+  showFormStatus("Creating blank trip workspace...", "");
+
+  let syncedWithBackend = false;
+
+  try {
+    const serverTrip = await apiRequest("/trips", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+
+    appState.backendOnline = true;
+    syncedWithBackend = true;
+    applyServerTripToState(serverTrip);
+  } catch (error) {
+    appState.backendOnline = false;
+    appState.trip = {
+      id: null,
+      origin: payload.origin,
+      destination: payload.destination,
+      startDate: payload.start_date,
+      duration: payload.duration,
+      budget: payload.budget,
+      currency: payload.currency,
+      travelStyle: payload.travel_style,
+      prompt: payload.prompt,
+    };
+    appState.activities = [];
+    console.warn("Saved locally because backend was unreachable:", error.message);
+  } finally {
+    setTripButtonsLoading(false);
+    updateBackendStatusPill();
+  }
+
+  appState.aiInsights = null;
+  appState.mapData = null;
+  appState.selectedDayFilter = "all";
+  elements.activityDay.max = String(payload.duration);
+  if (Number(elements.activityDay.value) > payload.duration) {
+    elements.activityDay.value = String(payload.duration);
+  }
+  setInlineStatus(elements.aiModifyStatus, "");
+
+  saveStateToStorage();
+  renderAll();
+
+  if (syncedWithBackend) {
+    showFormStatus(
+      `Blank trip to ${payload.destination} (${payload.duration} days) created and synced with PostgreSQL.`,
+      "success"
+    );
+    showToast(`Created trip to ${payload.destination}.`, "success");
+  } else {
+    showFormStatus(
+      `Trip to ${payload.destination} saved locally (FastAPI backend not detected on port 8000).`,
+      "success"
+    );
+    showToast(`Saved ${payload.destination} in Local Mode.`, "info");
+  }
+
+  document.getElementById("workspace").scrollIntoView({ behavior: "smooth" });
+  if (syncedWithBackend) {
+    await loadTripMap();
+  }
+}
+
+// --------------------------------------------------------------------------
+// 7. POSTGRESQL SAVED TRIPS MODAL (PHASE 7)
+// --------------------------------------------------------------------------
+
+async function openTripsModal() {
+  elements.tripsModal.hidden = false;
+  elements.closeTripsBtn.focus();
+  await loadSavedTripsFromDb();
+}
+
+function closeTripsModal() {
+  elements.tripsModal.hidden = true;
+}
+
+async function loadSavedTripsFromDb() {
+  elements.refreshTripsBtn.disabled = true;
+  elements.refreshTripsBtn.textContent = "Loading...";
+  setInlineStatus(elements.tripsModalStatus, "Fetching saved trips from PostgreSQL...");
+  elements.savedTripsList.innerHTML = "";
+
+  try {
+    const trips = await apiRequest("/trips", { method: "GET" });
+    appState.backendOnline = true;
+    updateBackendStatusPill();
+
+    appState.dbTrips = Array.isArray(trips) ? trips : [];
+    renderSavedTripsModal();
+
+    setInlineStatus(
+      elements.tripsModalStatus,
+      appState.dbTrips.length > 0
+        ? `Showing ${appState.dbTrips.length} saved trip(s) in PostgreSQL.`
+        : "No saved trips found in PostgreSQL yet. Generate or create a trip to store it here.",
+      appState.dbTrips.length > 0 ? "success" : ""
+    );
+  } catch (error) {
+    appState.backendOnline = false;
+    updateBackendStatusPill();
+    setInlineStatus(
+      elements.tripsModalStatus,
+      `Could not reach PostgreSQL backend: ${error.message}`,
+      "error"
+    );
+  } finally {
+    elements.refreshTripsBtn.disabled = false;
+    elements.refreshTripsBtn.textContent = "Refresh";
+  }
+}
+
+function renderSavedTripsModal() {
+  elements.savedTripsList.innerHTML = "";
+  if (appState.dbTrips.length === 0) return;
+
+  appState.dbTrips.forEach((dbTrip) => {
+    const card = document.createElement("article");
+    card.className = "saved-trip-card";
+
+    const infoDiv = document.createElement("div");
+
+    const titleEl = document.createElement("div");
+    titleEl.className = "saved-trip-title";
+    const routeText = dbTrip.origin
+      ? `${dbTrip.origin} → ${dbTrip.destination}`
+      : dbTrip.destination;
+    const isCurrent = appState.trip && appState.trip.id === dbTrip.id;
+    titleEl.textContent = isCurrent ? `${routeText} (Active)` : routeText;
+
+    const metaEl = document.createElement("div");
+    metaEl.className = "saved-trip-meta";
+    const actCount = Array.isArray(dbTrip.activities) ? dbTrip.activities.length : 0;
+    metaEl.textContent =
+      `${dbTrip.start_date} • ${dbTrip.duration}d • ${dbTrip.travel_style} • ` +
+      `Budget ${formatCurrency(dbTrip.budget, dbTrip.currency)} • ${actCount} activities`;
+
+    infoDiv.appendChild(titleEl);
+    infoDiv.appendChild(metaEl);
+
+    const actionsDiv = document.createElement("div");
+    actionsDiv.className = "saved-trip-actions";
+
+    const loadBtn = document.createElement("button");
+    loadBtn.type = "button";
+    loadBtn.className = "btn btn-primary btn-sm";
+    loadBtn.textContent = "Load Trip";
+    loadBtn.setAttribute("data-db-load-id", dbTrip.id);
+
+    const deleteBtn = document.createElement("button");
+    deleteBtn.type = "button";
+    deleteBtn.className = "btn btn-danger";
+    deleteBtn.textContent = "Delete";
+    deleteBtn.setAttribute("data-db-delete-id", dbTrip.id);
+
+    actionsDiv.appendChild(loadBtn);
+    actionsDiv.appendChild(deleteBtn);
+
+    card.appendChild(infoDiv);
+    card.appendChild(actionsDiv);
+    elements.savedTripsList.appendChild(card);
+  });
+}
+
+async function handleSavedTripsListClick(event) {
+  const loadBtn = event.target.closest("[data-db-load-id]");
+  if (loadBtn) {
+    const tripId = loadBtn.getAttribute("data-db-load-id");
+    loadBtn.disabled = true;
+    loadBtn.textContent = "Loading...";
+
+    try {
+      const serverTrip = await apiRequest(`/trips/${tripId}`, { method: "GET" });
+      applyServerTripToState(serverTrip);
+      appState.aiInsights = null;
+      appState.mapData = null;
+      appState.selectedDayFilter = "all";
+
+      populateTripFormFromState();
+      saveStateToStorage();
+      renderAll();
+      closeTripsModal();
+
+      showToast(`Loaded ${serverTrip.destination} from PostgreSQL.`, "success");
+      document.getElementById("workspace").scrollIntoView({ behavior: "smooth" });
+      await loadTripMap();
+    } catch (error) {
+      showToast(`Failed to load trip: ${error.message}`, "error");
+      loadBtn.disabled = false;
+      loadBtn.textContent = "Load Trip";
+    }
+    return;
+  }
+
+  const deleteBtn = event.target.closest("[data-db-delete-id]");
+  if (deleteBtn) {
+    const tripId = deleteBtn.getAttribute("data-db-delete-id");
+    deleteBtn.disabled = true;
+    deleteBtn.textContent = "Deleting...";
+
+    try {
+      await apiRequest(`/trips/${tripId}`, { method: "DELETE" });
+      appState.dbTrips = appState.dbTrips.filter((t) => t.id !== tripId);
+
+      // If the active trip in the workspace was deleted from PostgreSQL, convert it to local mode
+      if (appState.trip && appState.trip.id === tripId) {
+        appState.trip.id = null;
+        appState.mapData = null;
+        saveStateToStorage();
+        renderAll();
+      }
+
+      renderSavedTripsModal();
+      setInlineStatus(
+        elements.tripsModalStatus,
+        `Showing ${appState.dbTrips.length} saved trip(s) in PostgreSQL.`,
+        "success"
+      );
+      showToast("Trip deleted from PostgreSQL.", "info");
+    } catch (error) {
+      showToast(`Delete failed: ${error.message}`, "error");
+      deleteBtn.disabled = false;
+      deleteBtn.textContent = "Delete";
+    }
+  }
+}
+
+// --------------------------------------------------------------------------
+// 8. AI DESTINATION DISCOVERY & CONVERSATIONAL ITINERARY EDITING
+// --------------------------------------------------------------------------
+
+async function handleDiscoverSubmit(event) {
+  event.preventDefault();
+
+  const interests = elements.discoverInterests.value.trim();
+  const budget = Number(elements.discoverBudget.value);
+  const currency = elements.discoverCurrency.value;
+  const duration = Number(elements.discoverDuration.value);
+  const travelStyle = elements.discoverStyle.value;
+  const origin = elements.origin.value.trim();
+
+  if (interests.length < 2) {
+    setInlineStatus(
+      elements.discoverStatus,
+      "Please enter a few interests (e.g., beaches, food, hiking).",
+      "error"
+    );
+    elements.discoverInterests.focus();
+    return;
+  }
+
+  if (Number.isNaN(budget) || budget < 50) {
+    setInlineStatus(elements.discoverStatus, "Budget must be at least 50.", "error");
+    elements.discoverBudget.focus();
+    return;
+  }
+
+  if (!Number.isInteger(duration) || duration < 1 || duration > 30) {
+    setInlineStatus(
+      elements.discoverStatus,
+      "Duration must be between 1 and 30 days.",
+      "error"
+    );
+    elements.discoverDuration.focus();
+    return;
+  }
+
+  elements.discoverSubmitBtn.disabled = true;
+  elements.discoverSubmitBtn.textContent = "Finding Destinations...";
+  setInlineStatus(elements.discoverStatus, "Asking Gemini AI for tailored matches...");
+
+  try {
+    const response = await apiRequest("/ai/recommend-destinations", {
+      method: "POST",
+      body: JSON.stringify({
+        interests,
+        budget,
+        currency,
+        duration,
+        travel_style: travelStyle,
+        origin,
+      }),
+    });
+
+    appState.backendOnline = true;
+    updateBackendStatusPill();
+
+    appState.recommendations = (response.recommendations || []).map((rec) => ({
+      ...rec,
+      requestedBudget: budget,
+      requestedCurrency: currency,
+      requestedDuration: duration,
+      requestedStyle: travelStyle,
+      requestedInterests: interests,
+    }));
+
+    renderRecommendations();
+    setInlineStatus(
+      elements.discoverStatus,
+      `Showing 3 recommendations via ${response.model_used} (daily costs are rough estimates).`,
+      "success"
+    );
+  } catch (error) {
+    setInlineStatus(
+      elements.discoverStatus,
+      `Could not fetch recommendations: ${error.message}`,
+      "error"
+    );
+  } finally {
+    elements.discoverSubmitBtn.disabled = false;
+    elements.discoverSubmitBtn.textContent = "Recommend Destinations";
+  }
+}
+
+function handleRecommendationClick(event) {
+  const selectBtn = event.target.closest("[data-rec-index]");
+  if (!selectBtn) return;
+
+  const index = Number(selectBtn.getAttribute("data-rec-index"));
+  const chosen = appState.recommendations[index];
+  if (!chosen) return;
+
+  elements.destination.value = chosen.destination;
+  elements.budget.value = String(chosen.requestedBudget);
+  elements.currency.value = chosen.requestedCurrency;
+  elements.duration.value = String(chosen.requestedDuration);
+  elements.travelStyle.value = chosen.requestedStyle;
+
+  if (!elements.startDate.value) {
+    elements.startDate.value = getTomorrowIsoDate();
+  }
+
+  if (!elements.tripPrompt.value.trim()) {
+    elements.tripPrompt.value = `Interested in ${chosen.requestedInterests}. Highlights: ${chosen.highlights.join(", ")}.`;
+  }
+
+  showFormStatus(
+    `Selected ${chosen.destination}. Review your dates and click "Generate with AI" to build your full schedule!`,
+    "success"
+  );
+  showToast(`Filled planner for ${chosen.destination}.`, "info");
+  document.getElementById("planner").scrollIntoView({ behavior: "smooth" });
+  elements.aiGenerateBtn.focus();
+}
+
+async function handleAiModifySubmit(event) {
+  event.preventDefault();
+
+  if (!appState.trip || !appState.trip.id) {
+    setInlineStatus(
+      elements.aiModifyStatus,
+      "This trip is in offline local mode. Create or generate a synced trip first.",
+      "error"
+    );
+    return;
+  }
+
+  const instruction = elements.aiModifyInput.value.trim();
+  if (instruction.length < 3) {
+    setInlineStatus(
+      elements.aiModifyStatus,
+      "Please enter at least 3 characters describing what to change.",
+      "error"
+    );
+    elements.aiModifyInput.focus();
+    return;
+  }
+
+  elements.aiModifyBtn.disabled = true;
+  elements.aiModifyBtn.textContent = "Updating...";
+  setInlineStatus(elements.aiModifyStatus, "Gemini AI is revising your itinerary...");
+
+  try {
+    const response = await apiRequest(`/trips/${appState.trip.id}/ai-modify`, {
+      method: "POST",
+      body: JSON.stringify({ instruction }),
+    });
+
+    appState.backendOnline = true;
+    updateBackendStatusPill();
+    applyServerTripToState(response.trip);
+
+    const previousTips = appState.aiInsights ? appState.aiInsights.travelTips : [];
+    appState.aiInsights = {
+      aiSource: response.ai_source,
+      modelUsed: response.model_used,
+      overview: response.change_summary,
+      travelTips: previousTips,
+    };
+
+    elements.aiModifyInput.value = "";
+    saveStateToStorage();
+    renderAll();
+
+    setInlineStatus(
+      elements.aiModifyStatus,
+      `Updated (${response.model_used}): ${response.change_summary}`,
+      "success"
+    );
+    showToast("Itinerary updated with Gemini AI.", "success");
+
+    await loadTripMap();
+  } catch (error) {
+    setInlineStatus(
+      elements.aiModifyStatus,
+      `AI update failed: ${error.message}`,
+      "error"
+    );
+    showToast(`AI update failed: ${error.message}`, "error");
+  } finally {
+    elements.aiModifyBtn.disabled = false;
+    elements.aiModifyBtn.textContent = "Update with AI";
+  }
+}
+
+// --------------------------------------------------------------------------
+// 9. MANUAL ITINERARY & COMPARISON ACTIONS
+// --------------------------------------------------------------------------
+
+async function handleActivityFormSubmit(event) {
+  event.preventDefault();
+
+  if (!appState.trip) {
+    showFormStatus("Create or generate a trip plan first before adding activities.", "error");
+    showToast("Create or generate a trip first before adding activities.", "error");
+    elements.destination.focus();
+    document.getElementById("planner").scrollIntoView({ behavior: "smooth" });
+    return;
+  }
+
+  const day = Number(elements.activityDay.value);
+  const timeSlot = elements.activityTime.value;
+  const title = elements.activityTitle.value.trim();
+  const category = elements.activityCategory.value;
+  const cost = Number(elements.activityCost.value);
+
+  if (!Number.isInteger(day) || day < 1 || day > appState.trip.duration) {
+    showToast(`Day must be between 1 and ${appState.trip.duration} for this trip.`, "error");
+    elements.activityDay.focus();
+    return;
+  }
+
+  if (!title) {
+    showToast("Please enter an activity name.", "error");
+    elements.activityTitle.focus();
+    return;
+  }
+
+  if (Number.isNaN(cost) || cost < 0) {
+    showToast("Estimated cost cannot be negative.", "error");
+    elements.activityCost.focus();
+    return;
+  }
+
+  if (appState.trip.id) {
+    try {
+      const updatedTrip = await apiRequest(`/trips/${appState.trip.id}/activities`, {
+        method: "POST",
+        body: JSON.stringify({
+          day,
+          time_slot: timeSlot,
+          title,
+          category,
+          cost,
+        }),
+      });
+      appState.backendOnline = true;
+      updateBackendStatusPill();
+      applyServerTripToState(updatedTrip);
+      saveStateToStorage();
+      renderAll();
+
+      elements.activityTitle.value = "";
+      elements.activityCost.value = "0";
+      elements.activityTitle.focus();
+      showToast(`Added "${title}" to Day ${day}.`, "success");
+
+      await loadTripMap();
+      return;
+    } catch (error) {
+      console.warn("Backend add-activity failed; falling back to local state:", error.message);
+    }
+  }
+
+  const newActivity = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    day,
+    timeSlot,
+    title,
+    category,
+    cost,
+  };
+
+  appState.activities.push(newActivity);
+  appState.activities.sort((a, b) => a.day - b.day);
+
+  saveStateToStorage();
+  renderAll();
+
+  elements.activityTitle.value = "";
+  elements.activityCost.value = "0";
+  elements.activityTitle.focus();
+  showToast(`Added "${title}" to Day ${day} (Local Mode).`, "info");
+}
+
+async function handleItineraryListClick(event) {
+  const removeBtn = event.target.closest("[data-remove-id]");
+  if (removeBtn) {
+    const idToRemove = removeBtn.getAttribute("data-remove-id");
+
+    if (appState.trip && appState.trip.id) {
+      try {
+        const updatedTrip = await apiRequest(
+          `/trips/${appState.trip.id}/activities/${idToRemove}`,
+          { method: "DELETE" }
+        );
+        appState.backendOnline = true;
+        updateBackendStatusPill();
+        applyServerTripToState(updatedTrip);
+        saveStateToStorage();
+        renderAll();
+        showToast("Activity removed.", "info");
+        await loadTripMap();
+        return;
+      } catch (error) {
+        console.warn("Backend delete-activity failed; removing locally:", error.message);
+      }
+    }
+
+    appState.activities = appState.activities.filter((item) => item.id !== idToRemove);
+    saveStateToStorage();
+    renderAll();
+    showToast("Activity removed.", "info");
+    return;
+  }
+
+  const moveBtn = event.target.closest("[data-move-id]");
+  if (moveBtn) {
+    const idToMove = moveBtn.getAttribute("data-move-id");
+    const direction = moveBtn.getAttribute("data-direction");
+    moveActivityWithinDay(idToMove, direction);
+  }
+}
+
+function moveActivityWithinDay(activityId, direction) {
+  const index = appState.activities.findIndex((item) => item.id === activityId);
+  if (index === -1) return;
+
+  const targetIndex = direction === "up" ? index - 1 : index + 1;
+  if (targetIndex < 0 || targetIndex >= appState.activities.length) return;
+
+  if (appState.activities[index].day !== appState.activities[targetIndex].day) {
+    return;
+  }
+
+  const temp = appState.activities[index];
+  appState.activities[index] = appState.activities[targetIndex];
+  appState.activities[targetIndex] = temp;
+
+  saveStateToStorage();
+  renderItinerary();
+}
+
+function handleDayFilterClick(event) {
+  const pill = event.target.closest("[data-day-filter]");
+  if (!pill) return;
+
+  const value = pill.getAttribute("data-day-filter");
+  appState.selectedDayFilter = value === "all" ? "all" : Number(value);
+
+  if (appState.selectedDayFilter !== "all") {
+    elements.activityDay.value = String(appState.selectedDayFilter);
+  }
+
+  renderDayFilterBar();
+  renderItinerary();
+}
+
+function handleSaveForComparison() {
+  if (!appState.trip) return;
+
+  const snapshot = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    savedAt: new Date().toISOString(),
+    trip: { ...appState.trip },
+    activities: appState.activities.map((item) => ({ ...item })),
+    aiInsights: appState.aiInsights ? { ...appState.aiInsights } : null,
+  };
+
+  appState.savedTrips.unshift(snapshot);
+  saveStateToStorage();
+  renderComparisonTable();
+  showToast(`Saved ${appState.trip.destination} to Trip Comparison.`, "success");
+
+  document.getElementById("compare-section").scrollIntoView({ behavior: "smooth" });
+}
+
+async function handleCompareTableClick(event) {
+  const loadBtn = event.target.closest("[data-load-trip-id]");
+  if (loadBtn) {
+    const id = loadBtn.getAttribute("data-load-trip-id");
+    const found = appState.savedTrips.find((entry) => entry.id === id);
+    if (!found) return;
+
+    appState.trip = { ...found.trip };
+    appState.activities = found.activities.map((item) => ({ ...item }));
+    appState.aiInsights = found.aiInsights ? { ...found.aiInsights } : null;
+    appState.mapData = null;
+    appState.selectedDayFilter = "all";
+
+    populateTripFormFromState();
+    saveStateToStorage();
+    renderAll();
+    showToast(`Loaded ${found.trip.destination} into workspace.`, "info");
+
+    document.getElementById("workspace").scrollIntoView({ behavior: "smooth" });
+    if (appState.trip.id) {
+      await loadTripMap();
+    }
+    return;
+  }
+
+  const deleteBtn = event.target.closest("[data-delete-trip-id]");
+  if (deleteBtn) {
+    const id = deleteBtn.getAttribute("data-delete-trip-id");
+    appState.savedTrips = appState.savedTrips.filter((entry) => entry.id !== id);
+    saveStateToStorage();
+    renderComparisonTable();
+    showToast("Removed snapshot from comparison table.", "info");
+  }
+}
+
+function handleExportJson() {
+  if (!appState.trip) return;
+
+  const { totals, estimatedSpend } = calculateBudgetTotals(appState.activities);
+
+  const exportPayload = {
+    platform: "NOMAD AI",
+    exportedAt: new Date().toISOString(),
+    note: "All costs are rough planning estimates, not live prices.",
+    trip: appState.trip,
+    aiInsights: appState.aiInsights,
+    budgetSummary: {
+      totalBudget: appState.trip.budget,
+      plannedSpend: estimatedSpend,
+      remainingBudget: appState.trip.budget - estimatedSpend,
+      categories: totals,
+    },
+    itinerary: appState.activities,
+    geospatialSummary: appState.mapData
+      ? {
+          originDistanceKm: appState.mapData.origin_distance_km,
+          route: appState.mapData.route,
+          markers: appState.mapData.markers,
+          weather: appState.mapData.weather,
+        }
+      : null,
+  };
+
+  const jsonString = JSON.stringify(exportPayload, null, 2);
+  const blob = new Blob([jsonString], { type: "application/json" });
+  const downloadUrl = URL.createObjectURL(blob);
+
+  const safeName = appState.trip.destination
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+  const link = document.createElement("a");
+  link.href = downloadUrl;
+  link.download = `nomad-ai-${safeName || "trip"}.json`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+
+  URL.revokeObjectURL(downloadUrl);
+  showToast(`Exported nomad-ai-${safeName || "trip"}.json`, "success");
+}
+
+function handlePrintTrip() {
+  if (!appState.trip) return;
+  window.print();
+}
+
+// --------------------------------------------------------------------------
+// 10. INTERACTIVE LEAFLET MAP, ROUTING & WEATHER (PHASE 6)
+// --------------------------------------------------------------------------
+
+function ensureLeafletMap(centerLat, centerLon) {
+  if (typeof window.L === "undefined") {
+    return null;
+  }
+
+  if (!leafletMap) {
+    leafletMap = window.L.map(elements.mapCanvas, {
+      zoomControl: true,
+      scrollWheelZoom: true,
+    }).setView([centerLat, centerLon], 12);
+
+    window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(leafletMap);
+
+    mapLayerGroup = window.L.layerGroup().addTo(leafletMap);
+  }
+
+  return leafletMap;
+}
+
+function buildMarkerPopupNode(marker, currencyCode) {
+  const wrapper = document.createElement("div");
+
+  const titleEl = document.createElement("strong");
+  titleEl.textContent = `Stop ${marker.stop_number}: ${marker.title}`;
+
+  const metaEl = document.createElement("div");
+  metaEl.textContent = `Day ${marker.day} • ${marker.time_slot} • ${formatCurrency(
+    marker.cost,
+    currencyCode
+  )}`;
+
+  const placeEl = document.createElement("small");
+  placeEl.textContent = marker.display_name;
+
+  wrapper.appendChild(titleEl);
+  wrapper.appendChild(metaEl);
+  wrapper.appendChild(placeEl);
+  return wrapper;
+}
+
+async function loadTripMap() {
+  if (!appState.trip || !appState.trip.id) {
+    appState.mapData = null;
+    renderMapSection();
+    return;
+  }
+
+  elements.refreshMapBtn.disabled = true;
+  elements.refreshMapBtn.textContent = "Loading Map...";
+  setInlineStatus(
+    elements.mapStatus,
+    `Geocoding stops and fetching route & weather for ${appState.trip.destination}...`
+  );
+
+  try {
+    const mapResponse = await apiRequest(`/trips/${appState.trip.id}/map`, {
+      method: "GET",
+    });
+
+    appState.backendOnline = true;
+    updateBackendStatusPill();
+    appState.mapData = mapResponse;
+    renderMapSection();
+
+    if (mapResponse.found) {
+      setInlineStatus(elements.mapStatus, mapResponse.message, "success");
+    } else {
+      setInlineStatus(elements.mapStatus, mapResponse.message, "error");
+    }
+  } catch (error) {
+    appState.mapData = null;
+    renderMapSection();
+    setInlineStatus(
+      elements.mapStatus,
+      `Could not load map data: ${error.message}`,
+      "error"
+    );
+  } finally {
+    elements.refreshMapBtn.disabled = !Boolean(appState.trip && appState.trip.id);
+    elements.refreshMapBtn.textContent = "Refresh Map";
+  }
+}
+
+function renderMapSection() {
+  const hasSyncedTrip = Boolean(appState.trip && appState.trip.id);
+  elements.refreshMapBtn.disabled = !hasSyncedTrip;
+
+  if (!hasSyncedTrip) {
+    elements.mapTelemetryBar.hidden = true;
+    elements.mapForecastStrip.hidden = true;
+    elements.mapCanvas.hidden = true;
+    elements.mapStopsList.innerHTML = "";
+    elements.mapEmptyState.hidden = false;
+    elements.mapEmptyState.querySelector("p").textContent = appState.trip
+      ? "Map & routing require a PostgreSQL-synced trip. Start FastAPI on port 8000 and create or generate a trip."
+      : "Generate or create a trip above to plot destination pins, routes, and weather on the interactive map.";
+    return;
+  }
+
+  const data = appState.mapData;
+  if (!data) {
+    elements.mapTelemetryBar.hidden = true;
+    elements.mapForecastStrip.hidden = true;
+    elements.mapCanvas.hidden = true;
+    elements.mapStopsList.innerHTML = "";
+    elements.mapEmptyState.hidden = false;
+    elements.mapEmptyState.querySelector("p").textContent =
+      "Click 'Refresh Map' to load pins, route distance, and destination weather.";
+    return;
+  }
+
+  if (!data.found || !data.center) {
+    elements.mapTelemetryBar.hidden = true;
+    elements.mapForecastStrip.hidden = true;
+    elements.mapCanvas.hidden = true;
+    elements.mapStopsList.innerHTML = "";
+    elements.mapEmptyState.hidden = false;
+    elements.mapEmptyState.querySelector("p").textContent =
+      data.message || "Destination coordinates could not be resolved.";
+    return;
+  }
+
+  elements.mapTelemetryBar.hidden = false;
+
+  elements.mapOriginDistance.textContent =
+    data.origin_distance_km !== null && data.origin_distance_km !== undefined
+      ? `${data.origin_distance_km.toLocaleString()} km`
+      : "Not set";
+
+  if (data.route) {
+    const sourceTag = data.route.source === "osrm" ? "OSRM" : "Direct";
+    elements.mapRouteDistance.textContent = `${data.route.total_distance_km} km (${sourceTag})`;
+    elements.mapRouteDuration.textContent = formatDurationMinutes(
+      data.route.estimated_duration_min
+    );
+  } else {
+    elements.mapRouteDistance.textContent = "Single pin";
+    elements.mapRouteDuration.textContent = "—";
+  }
+
+  if (data.weather && data.weather.temperature_c !== null) {
+    elements.mapWeatherNow.textContent = `${data.weather.temperature_c}°C • ${data.weather.condition}`;
+  } else {
+    elements.mapWeatherNow.textContent = "Unavailable";
+  }
+
+  elements.mapForecastStrip.innerHTML = "";
+  const forecastList = (data.weather && data.weather.forecast) || [];
+  if (forecastList.length > 0) {
+    elements.mapForecastStrip.hidden = false;
+    forecastList.forEach((dayItem) => {
+      const chip = document.createElement("div");
+      chip.className = "forecast-chip";
+
+      const left = document.createElement("span");
+      const dateEl = document.createElement("span");
+      dateEl.className = "forecast-date";
+      dateEl.textContent = `${dayItem.date} `;
+
+      const condEl = document.createElement("span");
+      condEl.className = "forecast-cond";
+      condEl.textContent = dayItem.condition;
+
+      left.appendChild(dateEl);
+      left.appendChild(condEl);
+
+      const tempEl = document.createElement("span");
+      tempEl.className = "forecast-temp";
+      if (dayItem.temp_min_c !== null && dayItem.temp_max_c !== null) {
+        tempEl.textContent = `${dayItem.temp_min_c}° / ${dayItem.temp_max_c}°C`;
+      } else {
+        tempEl.textContent = "—";
+      }
+
+      chip.appendChild(left);
+      chip.appendChild(tempEl);
+      elements.mapForecastStrip.appendChild(chip);
+    });
+  } else {
+    elements.mapForecastStrip.hidden = true;
+  }
+
+  elements.mapEmptyState.hidden = true;
+  elements.mapCanvas.hidden = false;
+
+  const map = ensureLeafletMap(data.center.lat, data.center.lon);
+  if (!map || !mapLayerGroup) {
+    setInlineStatus(
+      elements.mapStatus,
+      "Leaflet map library failed to load. Check your internet connection and refresh.",
+      "error"
+    );
+    return;
+  }
+
+  mapLayerGroup.clearLayers();
+  leafletMarkersByStop.clear();
+  elements.mapStopsList.innerHTML = "";
+
+  const currencyCode = appState.trip ? appState.trip.currency : "USD";
+  const boundsPoints = [];
+
+  if (data.route && Array.isArray(data.route.coordinates) && data.route.coordinates.length >= 2) {
+    window.L.polyline(data.route.coordinates, {
+      color: "#0f766e",
+      weight: 4,
+      opacity: 0.85,
+    }).addTo(mapLayerGroup);
+  }
+
+  (data.markers || []).forEach((markerData) => {
+    const latLng = [markerData.lat, markerData.lon];
+    boundsPoints.push(latLng);
+
+    const pinIcon = window.L.divIcon({
+      className: "",
+      html: `<div class="nomad-map-pin">${Number(markerData.stop_number)}</div>`,
+      iconSize: [30, 30],
+      iconAnchor: [15, 15],
+      popupAnchor: [0, -16],
+    });
+
+    const leafletMarker = window.L.marker(latLng, { icon: pinIcon })
+      .bindPopup(buildMarkerPopupNode(markerData, currencyCode))
+      .addTo(mapLayerGroup);
+
+    leafletMarkersByStop.set(markerData.stop_number, leafletMarker);
+
+    const chipBtn = document.createElement("button");
+    chipBtn.type = "button";
+    chipBtn.className = "map-stop-chip";
+    chipBtn.setAttribute("data-stop-number", String(markerData.stop_number));
+
+    const numBadge = document.createElement("span");
+    numBadge.className = "stop-chip-num";
+    numBadge.textContent = String(markerData.stop_number);
+
+    const labelSpan = document.createElement("span");
+    labelSpan.textContent = markerData.title;
+
+    const daySpan = document.createElement("span");
+    daySpan.className = "stop-chip-day";
+    daySpan.textContent = `(Day ${markerData.day})`;
+
+    chipBtn.appendChild(numBadge);
+    chipBtn.appendChild(labelSpan);
+    chipBtn.appendChild(daySpan);
+    elements.mapStopsList.appendChild(chipBtn);
+  });
+
+  setTimeout(() => {
+    if (!leafletMap) return;
+    leafletMap.invalidateSize();
+
+    if (boundsPoints.length >= 2) {
+      leafletMap.fitBounds(boundsPoints, { padding: [45, 45], maxZoom: 14 });
+    } else if (boundsPoints.length === 1) {
+      leafletMap.setView(boundsPoints[0], 13);
+    } else {
+      leafletMap.setView([data.center.lat, data.center.lon], 12);
+    }
+  }, 60);
+}
+
+function handleMapStopChipClick(event) {
+  const chip = event.target.closest("[data-stop-number]");
+  if (!chip || !leafletMap) return;
+
+  const stopNum = Number(chip.getAttribute("data-stop-number"));
+  const targetMarker = leafletMarkersByStop.get(stopNum);
+  if (!targetMarker) return;
+
+  const latLng = targetMarker.getLatLng();
+  leafletMap.setView(latLng, 15, { animate: true });
+  targetMarker.openPopup();
+}
+
+// --------------------------------------------------------------------------
+// 11. DOM RENDERING FUNCTIONS
+// --------------------------------------------------------------------------
+
+function renderRecommendations() {
+  elements.discoverResults.innerHTML = "";
+  if (appState.recommendations.length === 0) return;
+
+  appState.recommendations.forEach((rec, index) => {
+    const card = document.createElement("article");
+    card.className = "recommendation-card";
+
+    const topSection = document.createElement("div");
+
+    const headerRow = document.createElement("div");
+    headerRow.className = "rec-card-top";
+
+    const title = document.createElement("h3");
+    title.className = "rec-destination";
+    title.textContent = rec.destination;
+
+    const costBadge = document.createElement("span");
+    costBadge.className = "rec-cost-badge";
+    costBadge.textContent = `~${formatCurrency(
+      rec.estimated_daily_cost,
+      rec.requestedCurrency
+    )}/day`;
+
+    headerRow.appendChild(title);
+    headerRow.appendChild(costBadge);
+
+    const reason = document.createElement("p");
+    reason.className = "rec-reason";
+    reason.textContent = rec.match_reason;
+
+    const season = document.createElement("p");
+    season.className = "rec-season";
+    season.textContent = `Typical climate: ${rec.best_season_weather}`;
+
+    const highlightsList = document.createElement("ul");
+    highlightsList.className = "rec-highlights";
+    (rec.highlights || []).forEach((item) => {
+      const li = document.createElement("li");
+      li.textContent = item;
+      highlightsList.appendChild(li);
+    });
+
+    topSection.appendChild(headerRow);
+    topSection.appendChild(reason);
+    topSection.appendChild(season);
+    topSection.appendChild(highlightsList);
+
+    const chooseBtn = document.createElement("button");
+    chooseBtn.type = "button";
+    chooseBtn.className = "btn btn-secondary btn-sm";
+    chooseBtn.textContent = "Use This Destination";
+    chooseBtn.setAttribute("data-rec-index", String(index));
+
+    card.appendChild(topSection);
+    card.appendChild(chooseBtn);
+    elements.discoverResults.appendChild(card);
+  });
+}
+
+function renderAiAssistant() {
+  if (!appState.trip) {
+    elements.aiAssistantCard.hidden = true;
+    return;
+  }
+
+  elements.aiAssistantCard.hidden = false;
+  elements.aiTipsList.innerHTML = "";
+  elements.aiSourceBadge.classList.remove("is-active", "is-fallback");
+
+  if (appState.aiInsights) {
+    elements.aiOverviewText.textContent = appState.aiInsights.overview;
+
+    if (appState.aiInsights.aiSource === "gemini") {
+      elements.aiSourceBadge.textContent = `Gemini (${appState.aiInsights.modelUsed})`;
+      elements.aiSourceBadge.classList.add("is-active");
+    } else {
+      elements.aiSourceBadge.textContent = "Starter Template (503 Fallback)";
+      elements.aiSourceBadge.classList.add("is-fallback");
+    }
+
+    (appState.aiInsights.travelTips || []).forEach((tip) => {
+      const li = document.createElement("li");
+      li.textContent = tip;
+      elements.aiTipsList.appendChild(li);
+    });
+  } else {
+    elements.aiOverviewText.textContent =
+      "Manual or saved workspace active. Describe any changes below and ask Gemini AI to build or refine your schedule.";
+    elements.aiSourceBadge.textContent = appState.trip.id
+      ? "AI Assistant Ready"
+      : "Offline Local Mode";
+    if (appState.trip.id) {
+      elements.aiSourceBadge.classList.add("is-active");
+    }
+  }
+
+  elements.aiModifyBtn.disabled = !appState.trip.id;
+}
+
+function renderWorkspaceHeader() {
+  const hasTrip = Boolean(appState.trip);
+
+  elements.saveCompareBtn.disabled = !hasTrip;
+  elements.exportJsonBtn.disabled = !hasTrip;
+  elements.printTripBtn.disabled = !hasTrip;
+
+  if (!hasTrip) {
+    elements.workspaceSubtitle.textContent = appState.backendOnline
+      ? "FastAPI + Gemini AI ready. Create a trip above or open My Trips to load a saved plan."
+      : "Create a trip above to unlock your itinerary and budget tracker.";
+    elements.tripSummaryBadge.textContent = "No Active Trip";
+    elements.tripSummaryBadge.classList.remove("is-active");
+    return;
+  }
+
+  const { origin, destination, startDate, duration, travelStyle, id } = appState.trip;
+  const routeLabel = origin ? `${origin} → ${destination}` : destination;
+  const syncLabel = id && appState.backendOnline ? "Synced with PostgreSQL" : "Local Mode";
+
+  elements.workspaceSubtitle.textContent =
+    `${routeLabel} • Starts ${startDate} • Style: ${travelStyle} • ${syncLabel}`;
+  elements.tripSummaryBadge.textContent = `${destination} (${duration}d)`;
+  elements.tripSummaryBadge.classList.add("is-active");
+}
+
+function renderDayFilterBar() {
+  elements.dayFilterBar.innerHTML = "";
+  if (!appState.trip) return;
+
+  const createPill = (label, value) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "day-pill";
+    btn.setAttribute("role", "tab");
+    btn.setAttribute("data-day-filter", String(value));
+
+    const isActive = appState.selectedDayFilter === value;
+    btn.classList.toggle("is-active", isActive);
+    btn.setAttribute("aria-selected", String(isActive));
+    btn.textContent = label;
+    return btn;
+  };
+
+  elements.dayFilterBar.appendChild(createPill("All Days", "all"));
+
+  for (let day = 1; day <= appState.trip.duration; day += 1) {
+    elements.dayFilterBar.appendChild(createPill(`Day ${day}`, day));
+  }
+}
+
+function renderItinerary() {
+  elements.itineraryList.innerHTML = "";
+
+  const visibleActivities =
+    appState.selectedDayFilter === "all"
+      ? appState.activities
+      : appState.activities.filter((item) => item.day === appState.selectedDayFilter);
+
+  if (visibleActivities.length === 0) {
+    elements.itineraryEmpty.style.display = "block";
+    elements.itineraryEmpty.querySelector("p").textContent =
+      appState.selectedDayFilter === "all"
+        ? "No activities scheduled yet. Generate a plan with AI or add your first activity above."
+        : `No activities scheduled for Day ${appState.selectedDayFilter} yet.`;
+    return;
+  }
+
+  elements.itineraryEmpty.style.display = "none";
+  const currency = appState.trip ? appState.trip.currency : "USD";
+
+  visibleActivities.forEach((item) => {
+    const fullIndex = appState.activities.findIndex((a) => a.id === item.id);
+    const canMoveUp =
+      fullIndex > 0 && appState.activities[fullIndex - 1].day === item.day;
+    const canMoveDown =
+      fullIndex < appState.activities.length - 1 &&
+      appState.activities[fullIndex + 1].day === item.day;
+
+    const li = document.createElement("li");
+    li.className = "itinerary-item";
+
+    const mainDiv = document.createElement("div");
+    mainDiv.className = "itinerary-main";
+
+    const dayBadge = document.createElement("span");
+    dayBadge.className = "itinerary-day-badge";
+    dayBadge.textContent = `Day ${item.day}`;
+
+    const infoDiv = document.createElement("div");
+
+    const titleDiv = document.createElement("div");
+    titleDiv.className = "itinerary-title";
+    titleDiv.textContent = item.title;
+
+    const metaDiv = document.createElement("div");
+    metaDiv.className = "itinerary-meta";
+
+    const timeTag = document.createElement("span");
+    timeTag.className = "itinerary-time-tag";
+    timeTag.textContent = item.timeSlot || "Flexible";
+
+    const catText = document.createElement("span");
+    catText.textContent = item.category;
+
+    metaDiv.appendChild(timeTag);
+    metaDiv.appendChild(catText);
+
+    infoDiv.appendChild(titleDiv);
+    infoDiv.appendChild(metaDiv);
+    mainDiv.appendChild(dayBadge);
+    mainDiv.appendChild(infoDiv);
+
+    const actionsDiv = document.createElement("div");
+    actionsDiv.className = "itinerary-actions";
+
+    const costSpan = document.createElement("span");
+    costSpan.className = "itinerary-cost";
+    costSpan.textContent = formatCurrency(item.cost, currency);
+
+    const orderControls = document.createElement("div");
+    orderControls.className = "itinerary-order-controls";
+
+    const upBtn = document.createElement("button");
+    upBtn.type = "button";
+    upBtn.className = "btn btn-icon";
+    upBtn.textContent = "↑";
+    upBtn.disabled = !canMoveUp;
+    upBtn.setAttribute("aria-label", `Move ${item.title} up`);
+    upBtn.setAttribute("data-move-id", item.id);
+    upBtn.setAttribute("data-direction", "up");
+
+    const downBtn = document.createElement("button");
+    downBtn.type = "button";
+    downBtn.className = "btn btn-icon";
+    downBtn.textContent = "↓";
+    downBtn.disabled = !canMoveDown;
+    downBtn.setAttribute("aria-label", `Move ${item.title} down`);
+    downBtn.setAttribute("data-move-id", item.id);
+    downBtn.setAttribute("data-direction", "down");
+
+    orderControls.appendChild(upBtn);
+    orderControls.appendChild(downBtn);
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "btn btn-danger";
+    removeBtn.setAttribute("data-remove-id", item.id);
+    removeBtn.textContent = "Remove";
+
+    actionsDiv.appendChild(costSpan);
+    actionsDiv.appendChild(orderControls);
+    actionsDiv.appendChild(removeBtn);
+
+    li.appendChild(mainDiv);
+    li.appendChild(actionsDiv);
+    elements.itineraryList.appendChild(li);
+  });
+}
+
+function renderBudget() {
+  if (!appState.trip) {
+    elements.statTotalBudget.textContent = "—";
+    elements.statEstimatedSpend.textContent = "—";
+    elements.statRemainingBudget.textContent = "—";
+    elements.statRemainingBudget.classList.remove("is-over-budget");
+
+    elements.budgetUsageLabel.textContent = "0%";
+    elements.budgetProgressbar.setAttribute("aria-valuenow", "0");
+    elements.budgetProgressFill.style.width = "0%";
+    elements.budgetProgressFill.classList.remove("is-warning", "is-danger");
+
+    elements.catAccommodation.textContent = "0";
+    elements.catTransport.textContent = "0";
+    elements.catFood.textContent = "0";
+    elements.catActivities.textContent = "0";
+
+    elements.barAccommodation.style.width = "0%";
+    elements.barTransport.style.width = "0%";
+    elements.barFood.style.width = "0%";
+    elements.barActivities.style.width = "0%";
+    return;
+  }
+
+  const { budget, currency } = appState.trip;
+  const { totals, estimatedSpend } = calculateBudgetTotals(appState.activities);
+  const remaining = budget - estimatedSpend;
+
+  elements.statTotalBudget.textContent = formatCurrency(budget, currency);
+  elements.statEstimatedSpend.textContent = formatCurrency(estimatedSpend, currency);
+  elements.statRemainingBudget.textContent = formatCurrency(remaining, currency);
+  elements.statRemainingBudget.classList.toggle("is-over-budget", remaining < 0);
+
+  const usagePercent = budget > 0 ? Math.round((estimatedSpend / budget) * 100) : 0;
+  const clampedPercent = Math.min(usagePercent, 100);
+
+  elements.budgetUsageLabel.textContent =
+    usagePercent > 100 ? `${usagePercent}% (Over Budget)` : `${usagePercent}%`;
+  elements.budgetProgressbar.setAttribute("aria-valuenow", String(clampedPercent));
+  elements.budgetProgressFill.style.width = `${clampedPercent}%`;
+
+  elements.budgetProgressFill.classList.toggle("is-danger", usagePercent > 100);
+  elements.budgetProgressFill.classList.toggle(
+    "is-warning",
+    usagePercent >= 80 && usagePercent <= 100
+  );
+
+  const getShare = (amount) =>
+    estimatedSpend > 0 ? Math.round((amount / estimatedSpend) * 100) : 0;
+
+  elements.catAccommodation.textContent = formatCurrency(totals.accommodation, currency);
+  elements.catTransport.textContent = formatCurrency(totals.transport, currency);
+  elements.catFood.textContent = formatCurrency(totals.food, currency);
+  elements.catActivities.textContent = formatCurrency(totals.activities, currency);
+
+  elements.barAccommodation.style.width = `${getShare(totals.accommodation)}%`;
+  elements.barTransport.style.width = `${getShare(totals.transport)}%`;
+  elements.barFood.style.width = `${getShare(totals.food)}%`;
+  elements.barActivities.style.width = `${getShare(totals.activities)}%`;
+}
+
+function renderComparisonTable() {
+  elements.compareTableBody.innerHTML = "";
+  const hasSaved = appState.savedTrips.length > 0;
+
+  elements.clearCompareBtn.disabled = !hasSaved;
+  elements.compareEmpty.style.display = hasSaved ? "none" : "block";
+  elements.compareTableWrapper.hidden = !hasSaved;
+
+  if (!hasSaved) return;
+
+  appState.savedTrips.forEach((entry) => {
+    const { trip, activities } = entry;
+    const { estimatedSpend } = calculateBudgetTotals(activities);
+    const avgPerDay = trip.duration > 0 ? estimatedSpend / trip.duration : 0;
+
+    const tr = document.createElement("tr");
+
+    const addCell = (text, className = "") => {
+      const td = document.createElement("td");
+      if (className) td.className = className;
+      td.textContent = text;
+      tr.appendChild(td);
+    };
+
+    addCell(trip.destination);
+    addCell(`${trip.duration} ${trip.duration === 1 ? "day" : "days"}`);
+    addCell(trip.travelStyle, "compare-style-cell");
+    addCell(formatCurrency(trip.budget, trip.currency));
+    addCell(formatCurrency(estimatedSpend, trip.currency));
+    addCell(formatCurrency(avgPerDay, trip.currency));
+    addCell(String(activities.length));
+
+    const actionTd = document.createElement("td");
+
+    const loadBtn = document.createElement("button");
+    loadBtn.type = "button";
+    loadBtn.className = "btn btn-secondary btn-sm";
+    loadBtn.textContent = "Load";
+    loadBtn.setAttribute("data-load-trip-id", entry.id);
+
+    const deleteBtn = document.createElement("button");
+    deleteBtn.type = "button";
+    deleteBtn.className = "btn btn-danger";
+    deleteBtn.textContent = "Remove";
+    deleteBtn.setAttribute("data-delete-trip-id", entry.id);
+
+    actionTd.appendChild(loadBtn);
+    actionTd.appendChild(deleteBtn);
+    tr.appendChild(actionTd);
+
+    elements.compareTableBody.appendChild(tr);
+  });
+}
+
+function renderAll() {
+  renderWorkspaceHeader();
+  renderAiAssistant();
+  renderDayFilterBar();
+  renderItinerary();
+  renderBudget();
+  renderComparisonTable();
+  renderMapSection();
+}
+
+// --------------------------------------------------------------------------
+// 12. INITIALIZATION
+// --------------------------------------------------------------------------
+async function initApp() {
+  initTheme();
+  loadStateFromStorage();
+  populateTripFormFromState();
+
+  // Trip creation & quick-fill sample chips
+  elements.promptChips.addEventListener("click", handlePromptChipClick);
+  elements.aiGenerateBtn.addEventListener("click", handleAiGenerateTrip);
+  elements.tripForm.addEventListener("submit", handleTripFormSubmit);
+
+  // PostgreSQL Saved Trips Modal (Phase 7)
+  elements.openTripsBtn.addEventListener("click", openTripsModal);
+  elements.refreshTripsBtn.addEventListener("click", loadSavedTripsFromDb);
+  elements.closeTripsBtn.addEventListener("click", closeTripsModal);
+  elements.savedTripsList.addEventListener("click", handleSavedTripsListClick);
+  elements.tripsModal.addEventListener("click", (event) => {
+    if (event.target === elements.tripsModal) {
+      closeTripsModal();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !elements.tripsModal.hidden) {
+      closeTripsModal();
+    }
+  });
+
+  // AI Destination Discovery & Conversational Itinerary Modification
+  elements.discoverForm.addEventListener("submit", handleDiscoverSubmit);
+  elements.discoverResults.addEventListener("click", handleRecommendationClick);
+  elements.aiModifyForm.addEventListener("submit", handleAiModifySubmit);
+
+  // Manual Itinerary & Workspace Controls
+  elements.activityForm.addEventListener("submit", handleActivityFormSubmit);
+  elements.itineraryList.addEventListener("click", handleItineraryListClick);
+  elements.dayFilterBar.addEventListener("click", handleDayFilterClick);
+
+  elements.saveCompareBtn.addEventListener("click", handleSaveForComparison);
+  elements.exportJsonBtn.addEventListener("click", handleExportJson);
+  elements.printTripBtn.addEventListener("click", handlePrintTrip);
+
+  elements.compareTableBody.addEventListener("click", handleCompareTableClick);
+  elements.clearCompareBtn.addEventListener("click", () => {
+    appState.savedTrips = [];
+    saveStateToStorage();
+    renderComparisonTable();
+    showToast("Cleared all saved comparison snapshots.", "info");
+  });
+
+  // Interactive Map Controls (Phase 6)
+  elements.refreshMapBtn.addEventListener("click", loadTripMap);
+  elements.mapStopsList.addEventListener("click", handleMapStopChipClick);
+
+  elements.resetFormBtn.addEventListener("click", () => {
+    showFormStatus("");
+  });
+
+  renderAll();
+
+  await checkBackendHealth();
+  renderWorkspaceHeader();
+
+  if (appState.backendOnline && appState.trip && appState.trip.id) {
+    await loadTripMap();
+  }
+}
+
+initApp();

@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="NOMAD AI — Intelligent travel planning, itinerary generation, budget analysis, and route optimization." />
+  <title>NOMAD AI — Plan smarter. Explore further.</title>
+
+  <!-- Modern Typography (Google Fonts) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet.js Interactive Map Stylesheet -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <!-- Main Stylesheet -->
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <!-- ==================== HEADER & NAVIGATION ==================== -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#planner" class="brand" aria-label="NOMAD AI Home">
+        <span class="brand-mark" aria-hidden="true">N</span>
+        <span class="brand-text">
+          <span class="brand-name">NOMAD AI</span>
+          <span class="brand-tagline">Plan smarter. Explore further.</span>
+        </span>
+      </a>
+
+      <nav class="main-nav" aria-label="Primary Navigation">
+        <a href="#planner" class="nav-link">Trip Planner</a>
+        <a href="#discover-section" class="nav-link">AI Discover</a>
+        <a href="#itinerary-section" class="nav-link">Itinerary</a>
+        <a href="#budget-section" class="nav-link">Budget</a>
+        <a href="#compare-section" class="nav-link">Compare</a>
+        <a href="#map-section" class="nav-link">Route Map</a>
+      </nav>
+
+      <div class="header-actions">
+        <span id="backend-status-pill" class="status-badge" title="Backend API connection status">
+          Checking API...
+        </span>
+        <button type="button" id="open-trips-btn" class="btn btn-secondary btn-sm">
+          My Trips
+        </button>
+        <button type="button" id="theme-toggle" class="btn btn-ghost btn-sm" aria-label="Toggle dark mode">
+          Dark Mode
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main>
+
+    <!-- HERO & TRIP PLANNER SECTION -->
+    <section id="planner" class="hero-section">
+      <div class="container hero-grid">
+
+        <div class="hero-copy">
+          <span class="eyebrow">Intelligent Travel Architecture</span>
+          <h1>Plan smarter.<br />Explore further.</h1>
+          <p class="hero-subtitle">
+            Describe your ideal trip, set your budget, and generate or customize day-by-day itineraries backed by Gemini AI, PostgreSQL, and interactive route maps.
+          </p>
+          <ul class="hero-highlights">
+            <li>One-click AI itinerary generation &amp; conversational editing</li>
+            <li>Transparent visual budget analytics (separate from live pricing)</li>
+            <li>Interactive Leaflet route mapping with destination weather context</li>
+          </ul>
+        </div>
+
+        <div class="card planner-card">
+          <div class="card-header">
+            <h2>Start a New Trip</h2>
+            <p>Generate a complete schedule with Gemini AI or create a blank manual workspace.</p>
+          </div>
+
+          <form id="trip-form" novalidate>
+            <div class="form-group">
+              <label for="trip-prompt">Describe your ideal trip (Guides AI Generation)</label>
+              <textarea
+                id="trip-prompt"
+                name="tripPrompt"
+                rows="3"
+                placeholder="Example: A 5-day cultural and food-focused trip to Kyoto with relaxed mornings and scenic train rides."
+              ></textarea>
+
+              <!-- Quick-Fill Sample Ideas (Phase 7) -->
+              <div id="prompt-chips" class="prompt-chips" aria-label="Quick sample trip ideas">
+                <button
+                  type="button"
+                  class="prompt-chip"
+                  data-sample-origin="New Delhi"
+                  data-sample-dest="Jaipur, India"
+                  data-sample-days="3"
+                  data-sample-budget="15000"
+                  data-sample-currency="INR"
+                  data-sample-style="cultural"
+                  data-sample-prompt="Historic forts, heritage bazaar walks, and authentic Rajasthani street food."
+                >
+                  Jaipur Heritage (3d)
+                </button>
+                <button
+                  type="button"
+                  class="prompt-chip"
+                  data-sample-origin="Tokyo"
+                  data-sample-dest="Kyoto, Japan"
+                  data-sample-days="4"
+                  data-sample-budget="900"
+                  data-sample-currency="USD"
+                  data-sample-style="cultural"
+                  data-sample-prompt="Iconic temples, serene bamboo groves, Nishiki Market food tour, and scenic trains."
+                >
+                  Kyoto Temples &amp; Food (4d)
+                </button>
+                <button
+                  type="button"
+                  class="prompt-chip"
+                  data-sample-origin="Bengaluru"
+                  data-sample-dest="Hampi, India"
+                  data-sample-days="3"
+                  data-sample-budget="8000"
+                  data-sample-currency="INR"
+                  data-sample-style="adventure"
+                  data-sample-prompt="Sunrise hill treks, ancient temple ruins, boulder landscapes, and riverside coracle rides."
+                >
+                  Hampi Ruins &amp; Treks (3d)
+                </button>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="origin">Starting City</label>
+                <input
+                  type="text"
+                  id="origin"
+                  name="origin"
+                  placeholder="e.g., New Delhi"
+                  autocomplete="off"
+                />
+              </div>
+
+              <div class="form-group">
+                <label for="destination">Destination <span class="required" aria-hidden="true">*</span></label>
+                <input
+                  type="text"
+                  id="destination"
+                  name="destination"
+                  placeholder="e.g., Tokyo, Japan"
+                  required
+                  autocomplete="off"
+                />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="start-date">Start Date <span class="required" aria-hidden="true">*</span></label>
+                <input
+                  type="date"
+                  id="start-date"
+                  name="startDate"
+                  required
+                />
+              </div>
+
+              <div class="form-group">
+                <label for="duration">Duration (Days) <span class="required" aria-hidden="true">*</span></label>
+                <input
+                  type="number"
+                  id="duration"
+                  name="duration"
+                  min="1"
+                  max="30"
+                  value="5"
+                  required
+                />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="budget">Total Budget <span class="required" aria-hidden="true">*</span></label>
+                <input
+                  type="number"
+                  id="budget"
+                  name="budget"
+                  min="50"
+                  step="50"
+                  placeholder="e.g., 1500"
+                  required
+                />
+              </div>
+
+              <div class="form-group">
+                <label for="currency">Currency</label>
+                <select id="currency" name="currency">
+                  <option value="USD">USD ($)</option>
+                  <option value="INR">INR (₹)</option>
+                  <option value="EUR">EUR (€)</option>
+                  <option value="GBP">GBP (£)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="travel-style">Travel Style</label>
+              <select id="travel-style" name="travelStyle">
+                <option value="balanced">Balanced Explorer</option>
+                <option value="budget">Budget Backpacker</option>
+                <option value="cultural">Cultural &amp; Historic</option>
+                <option value="adventure">Adventure &amp; Nature</option>
+                <option value="luxury">Comfort &amp; Luxury</option>
+              </select>
+            </div>
+
+            <div id="form-status" class="form-status" role="status" aria-live="polite"></div>
+
+            <div class="form-actions">
+              <button type="button" id="ai-generate-btn" class="btn btn-primary">
+                Generate with AI
+              </button>
+              <button type="submit" id="manual-create-btn" class="btn btn-secondary">
+                Create Blank Plan
+              </button>
+              <button type="reset" id="reset-form-btn" class="btn btn-ghost">
+                Clear
+              </button>
+            </div>
+          </form>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- AI DESTINATION RECOMMENDATION SECTION -->
+    <section id="discover-section" class="discover-section">
+      <div class="container">
+        <div class="card">
+          <div class="card-header">
+            <span class="eyebrow">AI Destination Intelligence</span>
+            <h2>Not sure where to go?</h2>
+            <p>Share your interests, budget, and duration to get 3 tailored destination recommendations with seasonal context.</p>
+          </div>
+
+          <form id="discover-form" class="discover-form" novalidate>
+            <div class="discover-grid">
+              <div class="form-group">
+                <label for="discover-interests">Interests &amp; Vibe <span class="required" aria-hidden="true">*</span></label>
+                <input
+                  type="text"
+                  id="discover-interests"
+                  placeholder="e.g., mountain scenery, historic forts, local street food"
+                  required
+                />
+              </div>
+
+              <div class="form-group">
+                <label for="discover-budget">Budget</label>
+                <input type="number" id="discover-budget" min="50" step="50" value="1200" required />
+              </div>
+
+              <div class="form-group">
+                <label for="discover-currency">Currency</label>
+                <select id="discover-currency">
+                  <option value="USD">USD ($)</option>
+                  <option value="INR">INR (₹)</option>
+                  <option value="EUR">EUR (€)</option>
+                  <option value="GBP">GBP (£)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="discover-duration">Days</label>
+                <input type="number" id="discover-duration" min="1" max="30" value="5" required />
+              </div>
+
+              <div class="form-group">
+                <label for="discover-style">Style</label>
+                <select id="discover-style">
+                  <option value="balanced">Balanced</option>
+                  <option value="budget">Budget</option>
+                  <option value="cultural">Cultural</option>
+                  <option value="adventure">Adventure</option>
+                  <option value="luxury">Luxury</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="discover-actions">
+              <button type="submit" id="discover-submit-btn" class="btn btn-primary btn-sm">
+                Recommend Destinations
+              </button>
+              <span id="discover-status" class="inline-status" role="status" aria-live="polite"></span>
+            </div>
+          </form>
+
+          <div id="discover-results" class="recommendation-grid" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TRIP WORKSPACE: AI ASSISTANT, ITINERARY & BUDGET -->
+    <section id="workspace" class="workspace-section">
+      <div class="container">
+
+        <div class="section-heading">
+          <div>
+            <h2>Trip Workspace</h2>
+            <p id="workspace-subtitle">Create or generate a trip above to unlock your itinerary and budget tracker.</p>
+          </div>
+
+          <div class="workspace-toolbar">
+            <span id="trip-summary-badge" class="status-badge">No Active Trip</span>
+            <button type="button" id="save-compare-btn" class="btn btn-secondary btn-sm">
+              Save for Comparison
+            </button>
+            <button type="button" id="export-json-btn" class="btn btn-secondary btn-sm">
+              Export JSON
+            </button>
+            <button type="button" id="print-trip-btn" class="btn btn-ghost btn-sm">
+              Print Plan
+            </button>
+          </div>
+        </div>
+
+        <!-- AI TRIP INSIGHTS & CONVERSATIONAL MODIFIER -->
+        <div id="ai-assistant-card" class="card ai-assistant-card" hidden>
+          <div class="ai-assistant-header">
+            <div>
+              <h3>AI Trip Assistant &amp; Insights</h3>
+              <p id="ai-overview-text" class="ai-overview-text"></p>
+            </div>
+            <span id="ai-source-badge" class="status-badge is-active">Gemini AI</span>
+          </div>
+
+          <ul id="ai-tips-list" class="ai-tips-list"></ul>
+
+          <form id="ai-modify-form" class="ai-modify-form" novalidate>
+            <div class="ai-modify-row">
+              <label for="ai-modify-input" class="sr-only">Ask AI to modify this itinerary</label>
+              <input
+                type="text"
+                id="ai-modify-input"
+                placeholder="Ask AI to adjust your plan (e.g., 'Make Day 2 slower-paced and add a local food tour')"
+                required
+              />
+              <button type="submit" id="ai-modify-btn" class="btn btn-primary btn-sm">
+                Update with AI
+              </button>
+            </div>
+            <div id="ai-modify-status" class="inline-status" role="status" aria-live="polite"></div>
+          </form>
+        </div>
+
+        <div class="workspace-grid">
+
+          <!-- ITINERARY PANEL -->
+          <article id="itinerary-section" class="card workspace-card">
+            <div class="card-header">
+              <h3>Day-Wise Itinerary</h3>
+              <p>Organize activities by day and time slot, and reorder your schedule anytime.</p>
+            </div>
+
+            <!-- Add Activity Form -->
+            <form id="activity-form" class="inline-form" novalidate>
+              <div class="form-row compact-row">
+                <div class="form-group">
+                  <label for="activity-day">Day</label>
+                  <input type="number" id="activity-day" min="1" max="30" value="1" required />
+                </div>
+
+                <div class="form-group">
+                  <label for="activity-time">Time Slot</label>
+                  <select id="activity-time">
+                    <option value="Morning">Morning</option>
+                    <option value="Afternoon">Afternoon</option>
+                    <option value="Evening">Evening</option>
+                    <option value="Flexible">Flexible</option>
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <label for="activity-title">Activity</label>
+                  <input type="text" id="activity-title" placeholder="e.g., Visit Senso-ji Temple" required />
+                </div>
+
+                <div class="form-group">
+                  <label for="activity-category">Category</label>
+                  <select id="activity-category">
+                    <option value="activities">Activities</option>
+                    <option value="food">Food</option>
+                    <option value="transport">Transport</option>
+                    <option value="accommodation">Accommodation</option>
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <label for="activity-cost">Est. Cost</label>
+                  <input type="number" id="activity-cost" min="0" step="5" value="0" required />
+                </div>
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-sm">Add to Itinerary</button>
+            </form>
+
+            <!-- Day Filter Pills -->
+            <div id="day-filter-bar" class="day-filter-bar" role="tablist" aria-label="Filter itinerary by day"></div>
+
+            <div id="itinerary-empty" class="empty-state">
+              <p>No activities scheduled yet. Generate a plan with AI or add your first activity above.</p>
+            </div>
+
+            <ul id="itinerary-list" class="itinerary-list" aria-live="polite"></ul>
+          </article>
+
+          <!-- BUDGET INTELLIGENCE PANEL -->
+          <aside id="budget-section" class="card workspace-card">
+            <div class="card-header">
+              <h3>Budget Intelligence</h3>
+              <p class="estimate-notice">Estimates only — verify live booking prices before purchase.</p>
+            </div>
+
+            <div class="budget-stats">
+              <div class="stat-box">
+                <span class="stat-label">Total Budget</span>
+                <strong id="stat-total-budget" class="stat-value">—</strong>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Planned Spend</span>
+                <strong id="stat-estimated-spend" class="stat-value">—</strong>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Remaining</span>
+                <strong id="stat-remaining-budget" class="stat-value">—</strong>
+              </div>
+            </div>
+
+            <!-- Overall Budget Progress Bar -->
+            <div class="budget-progress-block">
+              <div class="progress-header">
+                <span>Budget Utilization</span>
+                <strong id="budget-usage-label">0%</strong>
+              </div>
+              <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="budget-progressbar">
+                <div id="budget-progress-fill" class="progress-fill" style="width: 0%;"></div>
+              </div>
+            </div>
+
+            <div class="budget-breakdown-wrapper">
+              <h4>Category Breakdown</h4>
+              <ul id="budget-breakdown" class="breakdown-list">
+                <li>
+                  <div class="breakdown-row">
+                    <span>Accommodation</span>
+                    <strong id="cat-accommodation">0</strong>
+                  </div>
+                  <div class="mini-track"><div id="bar-accommodation" class="mini-fill" style="width: 0%;"></div></div>
+                </li>
+                <li>
+                  <div class="breakdown-row">
+                    <span>Transport</span>
+                    <strong id="cat-transport">0</strong>
+                  </div>
+                  <div class="mini-track"><div id="bar-transport" class="mini-fill" style="width: 0%;"></div></div>
+                </li>
+                <li>
+                  <div class="breakdown-row">
+                    <span>Food</span>
+                    <strong id="cat-food">0</strong>
+                  </div>
+                  <div class="mini-track"><div id="bar-food" class="mini-fill" style="width: 0%;"></div></div>
+                </li>
+                <li>
+                  <div class="breakdown-row">
+                    <span>Activities</span>
+                    <strong id="cat-activities">0</strong>
+                  </div>
+                  <div class="mini-track"><div id="bar-activities" class="mini-fill" style="width: 0%;"></div></div>
+                </li>
+              </ul>
+            </div>
+          </aside>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- TRIP COMPARISON SECTION -->
+    <section id="compare-section" class="compare-section">
+      <div class="container">
+        <div class="card">
+          <div class="compare-header">
+            <div class="card-header">
+              <h2>Trip Comparison</h2>
+              <p>Save multiple trip plans from your workspace to compare budgets, duration, and daily cost side-by-side.</p>
+            </div>
+            <button type="button" id="clear-compare-btn" class="btn btn-ghost btn-sm">Clear All</button>
+          </div>
+
+          <div id="compare-empty" class="empty-state">
+            <p>No trips saved for comparison yet. Click <strong>Save for Comparison</strong> in the workspace above to add your active trip.</p>
+          </div>
+
+          <div id="compare-table-wrapper" class="table-wrapper" hidden>
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th>Destination</th>
+                  <th>Duration</th>
+                  <th>Style</th>
+                  <th>Total Budget</th>
+                  <th>Planned Spend</th>
+                  <th>Avg / Day</th>
+                  <th>Activities</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="compare-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- INTERACTIVE MAP & ROUTE SECTION -->
+    <section id="map-section" class="map-section">
+      <div class="container">
+        <div class="card">
+          <div class="map-section-header">
+            <div class="card-header">
+              <h2>Interactive Route &amp; Map</h2>
+              <p>Explore geocoded itinerary stops, estimated route distance, and live destination weather.</p>
+            </div>
+            <button type="button" id="refresh-map-btn" class="btn btn-secondary btn-sm" disabled>
+              Refresh Map
+            </button>
+          </div>
+
+          <div id="map-status" class="inline-status" role="status" aria-live="polite"></div>
+
+          <!-- Route & Weather Telemetry Strip -->
+          <div id="map-telemetry-bar" class="map-telemetry-grid" hidden>
+            <div class="stat-box">
+              <span class="stat-label">Origin Distance</span>
+              <strong id="map-origin-distance" class="stat-value">—</strong>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Planned Route</span>
+              <strong id="map-route-distance" class="stat-value">—</strong>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Est. Travel Time</span>
+              <strong id="map-route-duration" class="stat-value">—</strong>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Destination Weather</span>
+              <strong id="map-weather-now" class="stat-value">—</strong>
+            </div>
+          </div>
+
+          <!-- 3-Day Weather Outlook -->
+          <div id="map-forecast-strip" class="weather-forecast-strip" hidden></div>
+
+          <!-- Empty State (shown before a synced trip is loaded) -->
+          <div id="map-empty-state" class="map-placeholder">
+            <p>Generate or create a trip above to plot destination pins, routes, and weather on the interactive map.</p>
+          </div>
+
+          <!-- Live Leaflet Map Canvas -->
+          <div id="map-canvas" class="leaflet-map-canvas" role="region" aria-label="Interactive travel route map" hidden></div>
+
+          <!-- Clickable Stop Chips -->
+          <div id="map-stops-list" class="map-stops-list"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== POSTGRESQL SAVED TRIPS MODAL (PHASE 7) ==================== -->
+  <div
+    id="trips-modal"
+    class="modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="trips-modal-title"
+    hidden
+  >
+    <div class="modal-panel card">
+      <div class="modal-header">
+        <div>
+          <h2 id="trips-modal-title">Saved Trips (PostgreSQL)</h2>
+          <p>Load any stored itinerary into your workspace or remove old drafts.</p>
+        </div>
+        <div class="modal-header-actions">
+          <button type="button" id="refresh-trips-btn" class="btn btn-secondary btn-sm">
+            Refresh
+          </button>
+          <button type="button" id="close-trips-btn" class="btn btn-ghost btn-sm" aria-label="Close saved trips modal">
+            Close
+          </button>
+        </div>
+      </div>
+
+      <div id="trips-modal-status" class="inline-status" role="status" aria-live="polite"></div>
+      <div id="saved-trips-list" class="saved-trips-list"></div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION CONTAINER (PHASE 7) ==================== -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p><strong>NOMAD AI</strong> — Plan smarter. Explore further.</p>
+      <p class="footer-meta">Development Stage: Phase 7 (UX Polish &amp; PostgreSQL Trip History)</p>
+    </div>
+  </footer>
+
+  <!-- Leaflet.js Interactive Map Library (loaded before script.js) -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+    defer
+  ></script>
+
+  <!-- Main JavaScript -->
+  <script src="js/script.js" defer></script>
+</body>
+</html>
