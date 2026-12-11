@@ -1,15 +1,15 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="NOMAD AI — Intelligent travel planning, itinerary generation, budget analysis, and route optimization." />
+  <meta name="description" content="NOMAD AI — Editorial destination discovery, AI itinerary generation, budget intelligence, and route mapping." />
   <title>NOMAD AI — Plan smarter. Explore further.</title>
 
-  <!-- Modern Typography (Google Fonts) -->
+  <!-- Editorial & Modern UI Typography (Google Fonts) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
 
   <!-- Leaflet.js Interactive Map Stylesheet -->
   <link
@@ -31,15 +31,15 @@
         <span class="brand-mark" aria-hidden="true">N</span>
         <span class="brand-text">
           <span class="brand-name">NOMAD AI</span>
-          <span class="brand-tagline">Plan smarter. Explore further.</span>
+          <span class="brand-tagline">Editorial Travel Studio</span>
         </span>
       </a>
 
       <nav class="main-nav" aria-label="Primary Navigation">
+        <a href="#wanderlust-section" class="nav-link">Explore</a>
         <a href="#planner" class="nav-link">Trip Planner</a>
-        <a href="#discover-section" class="nav-link">AI Discover</a>
-        <a href="#itinerary-section" class="nav-link">Itinerary</a>
-        <a href="#budget-section" class="nav-link">Budget</a>
+        <a href="#discover-section" class="nav-link">AI Match</a>
+        <a href="#workspace" class="nav-link">Workspace</a>
         <a href="#compare-section" class="nav-link">Compare</a>
         <a href="#map-section" class="nav-link">Route Map</a>
       </nav>
@@ -65,27 +65,57 @@
   <!-- ==================== MAIN CONTENT ==================== -->
   <main>
 
-    <!-- HERO & TRIP PLANNER SECTION -->
+    <!-- HERO & TRIP ARCHITECT SECTION -->
     <section id="planner" class="hero-section">
       <div class="container hero-grid">
 
         <div class="hero-copy">
-          <span class="eyebrow">Intelligent Travel Architecture</span>
-          <h1>Plan smarter.<br />Explore further.</h1>
+          <div class="hero-kicker-row">
+            <span class="eyebrow">Curated Discovery &amp; AI Architecture</span>
+            <span class="hero-pill">2026 Edition</span>
+          </div>
+
+          <h1>Where will your<br />curiosity take you next?</h1>
+
           <p class="hero-subtitle">
-            Describe your ideal trip, set your budget, and generate or customize day-by-day itineraries backed by Gemini AI, PostgreSQL, and interactive route maps.
+            Browse visual destination guides, uncover local gems, or turn a single sentence into a day-by-day itinerary with realistic budget tracking and interactive route maps.
           </p>
-          <ul class="hero-highlights">
-            <li>One-click AI itinerary generation &amp; conversational editing</li>
-            <li>Transparent visual budget analytics (separate from live pricing)</li>
-            <li>Interactive Leaflet route mapping with destination weather context</li>
-          </ul>
+
+          <div class="hero-cta-strip">
+            <a href="#wanderlust-section" class="btn btn-secondary">
+              Browse Trending Escapes
+            </a>
+            <a href="#discover-section" class="btn btn-ghost">
+              Ask AI Where to Go
+            </a>
+          </div>
+
+          <div class="hero-feature-cards">
+            <div class="hero-mini-card">
+              <span class="hero-mini-kicker">01 / Visual Guides</span>
+              <strong>Real Place Galleries</strong>
+              <p>Inspect destination photography, seasons, currency, and etiquette in one click.</p>
+            </div>
+            <div class="hero-mini-card">
+              <span class="hero-mini-kicker">02 / Smart Pacing</span>
+              <strong>Gemini Itineraries</strong>
+              <p>Day-wise schedules tailored to your budget, style, and custom prompts.</p>
+            </div>
+            <div class="hero-mini-card">
+              <span class="hero-mini-kicker">03 / Live Context</span>
+              <strong>Routes &amp; Weather</strong>
+              <p>Interactive Leaflet pins, route distance estimates, and 3-day outlooks.</p>
+            </div>
+          </div>
         </div>
 
         <div class="card planner-card">
-          <div class="card-header">
-            <h2>Start a New Trip</h2>
-            <p>Generate a complete schedule with Gemini AI or create a blank manual workspace.</p>
+          <div class="card-header planner-card-header">
+            <div>
+              <span class="eyebrow">Trip Architect</span>
+              <h2>Design a New Journey</h2>
+              <p>Generate a complete itinerary with Gemini AI or start a custom plan.</p>
+            </div>
           </div>
 
           <form id="trip-form" novalidate>
@@ -95,23 +125,23 @@
                 id="trip-prompt"
                 name="tripPrompt"
                 rows="3"
-                placeholder="Example: A 5-day cultural and food-focused trip to Kyoto with relaxed mornings and scenic train rides."
+                placeholder="Example: A 5-day cultural and food-focused trip to Nepal with Kathmandu heritage walks and Pokhara lakeside views."
               ></textarea>
 
-              <!-- Quick-Fill Sample Ideas (Phase 7) -->
+              <!-- Quick-Fill Sample Ideas -->
               <div id="prompt-chips" class="prompt-chips" aria-label="Quick sample trip ideas">
                 <button
                   type="button"
                   class="prompt-chip"
                   data-sample-origin="New Delhi"
-                  data-sample-dest="Jaipur, India"
-                  data-sample-days="3"
-                  data-sample-budget="15000"
+                  data-sample-dest="Nepal"
+                  data-sample-days="5"
+                  data-sample-budget="35000"
                   data-sample-currency="INR"
-                  data-sample-style="cultural"
-                  data-sample-prompt="Historic forts, heritage bazaar walks, and authentic Rajasthani street food."
+                  data-sample-style="adventure"
+                  data-sample-prompt="Kathmandu temples, Pokhara lakeside sunrise, Himalayan viewpoints, and local momo food walks."
                 >
-                  Jaipur Heritage (3d)
+                  Nepal &amp; Himalayas (5d)
                 </button>
                 <button
                   type="button"
@@ -129,15 +159,15 @@
                 <button
                   type="button"
                   class="prompt-chip"
-                  data-sample-origin="Bengaluru"
-                  data-sample-dest="Hampi, India"
+                  data-sample-origin="New Delhi"
+                  data-sample-dest="Jaipur, India"
                   data-sample-days="3"
-                  data-sample-budget="8000"
+                  data-sample-budget="15000"
                   data-sample-currency="INR"
-                  data-sample-style="adventure"
-                  data-sample-prompt="Sunrise hill treks, ancient temple ruins, boulder landscapes, and riverside coracle rides."
+                  data-sample-style="cultural"
+                  data-sample-prompt="Historic forts, heritage bazaar walks, and authentic Rajasthani street food."
                 >
-                  Hampi Ruins &amp; Treks (3d)
+                  Jaipur Heritage (3d)
                 </button>
               </div>
             </div>
@@ -160,7 +190,7 @@
                   type="text"
                   id="destination"
                   name="destination"
-                  placeholder="e.g., Tokyo, Japan"
+                  placeholder="e.g., Nepal"
                   required
                   autocomplete="off"
                 />
@@ -247,12 +277,34 @@
       </div>
     </section>
 
+    <!-- CURATED WANDERLUST FEED (BROWSE & EXPLORE WITHOUT PLANNING) -->
+    <section id="wanderlust-section" class="wanderlust-section">
+      <div class="container">
+        <div class="wanderlust-header">
+          <div>
+            <span class="eyebrow">Curated Field Notes &amp; Postcards</span>
+            <h2>Explore Iconic Escapes</h2>
+            <p>Just browsing? Tap any destination postcard to inspect real photography, local facts, and seasonal guides—or load it straight into the planner.</p>
+          </div>
+
+          <div id="wanderlust-filters" class="wanderlust-filters" role="tablist" aria-label="Filter curated destinations">
+            <button type="button" class="mood-pill is-active" data-mood="all">All Escapes</button>
+            <button type="button" class="mood-pill" data-mood="peaks">Peaks &amp; Nature</button>
+            <button type="button" class="mood-pill" data-mood="culture">Culture &amp; Heritage</button>
+            <button type="button" class="mood-pill" data-mood="coastal">Coastal &amp; Islands</button>
+          </div>
+        </div>
+
+        <div id="wanderlust-grid" class="wanderlust-grid"></div>
+      </div>
+    </section>
+
     <!-- AI DESTINATION RECOMMENDATION SECTION -->
     <section id="discover-section" class="discover-section">
       <div class="container">
-        <div class="card">
+        <div class="card discover-card">
           <div class="card-header">
-            <span class="eyebrow">AI Destination Intelligence</span>
+            <span class="eyebrow">AI Destination Matchmaker</span>
             <h2>Not sure where to go?</h2>
             <p>Share your interests, budget, and duration to get 3 tailored destination recommendations with seasonal context.</p>
           </div>
@@ -314,14 +366,15 @@
       </div>
     </section>
 
-    <!-- TRIP WORKSPACE: AI ASSISTANT, ITINERARY & BUDGET -->
+    <!-- TRIP WORKSPACE: DESTINATION GUIDE, AI ASSISTANT, ITINERARY & BUDGET -->
     <section id="workspace" class="workspace-section">
       <div class="container">
 
         <div class="section-heading">
           <div>
+            <span class="eyebrow">Interactive Studio</span>
             <h2>Trip Workspace</h2>
-            <p id="workspace-subtitle">Create or generate a trip above to unlock your itinerary and budget tracker.</p>
+            <p id="workspace-subtitle">Create or generate a trip above—or tap Explore Guide on any postcard—to inspect destination photos and schedules.</p>
           </div>
 
           <div class="workspace-toolbar">
@@ -338,11 +391,11 @@
           </div>
         </div>
 
-        <!-- DESTINATION GUIDE & PHOTO GALLERY (PHASE 10) -->
+        <!-- DESTINATION GUIDE & PHOTO GALLERY -->
         <div id="destination-guide-card" class="card destination-guide-card" hidden>
           <div class="dest-guide-header">
             <div>
-              <span class="eyebrow">Destination Guide &amp; Gallery</span>
+              <span class="eyebrow">Destination Dossier &amp; Gallery</span>
               <h3 id="dest-guide-title">Destination Overview</h3>
               <p id="dest-guide-tagline" class="dest-guide-tagline"></p>
             </div>
@@ -390,6 +443,7 @@
         <div id="ai-assistant-card" class="card ai-assistant-card" hidden>
           <div class="ai-assistant-header">
             <div>
+              <span class="eyebrow">AI Concierge</span>
               <h3>AI Trip Assistant &amp; Insights</h3>
               <p id="ai-overview-text" class="ai-overview-text"></p>
             </div>
@@ -420,8 +474,9 @@
           <!-- ITINERARY PANEL -->
           <article id="itinerary-section" class="card workspace-card">
             <div class="card-header">
+              <span class="eyebrow">Schedule</span>
               <h3>Day-Wise Itinerary</h3>
-              <p>Organize activities by day and time slot, and reorder your schedule anytime.</p>
+              <p>Organize activities by day and time slot, and refine your schedule anytime.</p>
             </div>
 
             <!-- Add Activity Form -->
@@ -444,7 +499,7 @@
 
                 <div class="form-group">
                   <label for="activity-title">Activity</label>
-                  <input type="text" id="activity-title" placeholder="e.g., Visit Senso-ji Temple" required />
+                  <input type="text" id="activity-title" placeholder="e.g., Visit Boudhanath Stupa" required />
                 </div>
 
                 <div class="form-group">
@@ -479,6 +534,7 @@
           <!-- BUDGET INTELLIGENCE PANEL -->
           <aside id="budget-section" class="card workspace-card">
             <div class="card-header">
+              <span class="eyebrow">Financial Clarity</span>
               <h3>Budget Intelligence</h3>
               <p class="estimate-notice">Estimates only — verify live booking prices before purchase.</p>
             </div>
@@ -554,6 +610,7 @@
         <div class="card">
           <div class="compare-header">
             <div class="card-header">
+              <span class="eyebrow">Side-by-Side Matrix</span>
               <h2>Trip Comparison</h2>
               <p>Save multiple trip plans from your workspace to compare budgets, duration, and daily cost side-by-side.</p>
             </div>
@@ -591,6 +648,7 @@
         <div class="card">
           <div class="map-section-header">
             <div class="card-header">
+              <span class="eyebrow">Cartography &amp; Weather</span>
               <h2>Interactive Route &amp; Map</h2>
               <p>Explore geocoded itinerary stops, estimated route distance, and live destination weather.</p>
             </div>
@@ -640,7 +698,7 @@
 
   </main>
 
-  <!-- ==================== POSTGRESQL SAVED TRIPS MODAL (PHASE 7) ==================== -->
+  <!-- ==================== POSTGRESQL SAVED TRIPS MODAL ==================== -->
   <div
     id="trips-modal"
     class="modal-backdrop"
@@ -652,6 +710,7 @@
     <div class="modal-panel card">
       <div class="modal-header">
         <div>
+          <span class="eyebrow">Cloud Library</span>
           <h2 id="trips-modal-title">Saved Trips (PostgreSQL)</h2>
           <p>Load any stored itinerary into your workspace or remove old drafts.</p>
         </div>
@@ -670,11 +729,12 @@
     </div>
   </div>
 
-  <!-- ==================== AUTHENTICATION MODAL (PHASE 9) ==================== -->
+  <!-- ==================== AUTHENTICATION MODAL ==================== -->
   <div id="auth-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" hidden>
     <div class="modal-panel card auth-modal-panel">
       <div class="modal-header">
         <div>
+          <span class="eyebrow">Account Sync</span>
           <h2 id="auth-modal-title">Sign in to NOMAD AI</h2>
           <p id="auth-modal-subtitle">Sync your private itineraries across your PC and phone.</p>
         </div>
@@ -719,14 +779,14 @@
     </div>
   </div>
 
-  <!-- ==================== TOAST NOTIFICATION CONTAINER (PHASE 7) ==================== -->
+  <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
   <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
   <!-- ==================== FOOTER ==================== -->
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p><strong>NOMAD AI</strong> — Plan smarter. Explore further.</p>
-      <p class="footer-meta">Development Stage: Phase 7 (UX Polish &amp; PostgreSQL Trip History)</p>
+      <p><strong>NOMAD AI</strong> — Editorial Travel Discovery &amp; AI Planning Studio.</p>
+      <p class="footer-meta">Powered by Gemini AI, PostgreSQL &amp; OpenStreetMap</p>
     </div>
   </footer>
 
@@ -742,5 +802,3 @@
   <script src="js/script.js" defer></script>
 </body>
 </html>
-
-
