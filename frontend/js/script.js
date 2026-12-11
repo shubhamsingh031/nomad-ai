@@ -5197,3 +5197,232 @@ function initWanderlustFeed() {
 
   refreshWeatherStrip(true);
 })();
+
+// UPGRADE 2: CALENDAR SYNC (.ICS EXPORT) & 1-CLICK STARTER BLUEPRINTS
+(function initCalendarSyncAndBlueprints() {
+  if (window.__nomadUpgrade2Loaded) return;
+  window.__nomadUpgrade2Loaded = true;
+
+  const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  // =========================================================================
+  // 1. RFC 5545 CALENDAR SYNC (.ICS FILE GENERATOR)
+  // =========================================================================
+  const toolbar = document.querySelector(".workspace-toolbar");
+  if (toolbar && !document.getElementById("export-ics-calendar-btn")) {
+    const icsBtn = document.createElement("button");
+    icsBtn.type = "button";
+    icsBtn.id = "export-ics-calendar-btn";
+    icsBtn.className = "btn btn-secondary btn-sm";
+    icsBtn.textContent = "Add to Calendar (.ics)";
+    toolbar.appendChild(icsBtn);
+  }
+
+  function escapeIcsText(str) {
+    return String(str ?? "")
+      .replace(/\\/g, "\\\\")
+      .replace(/;/g, "\\;")
+      .replace(/,/g, "\\,")
+      .replace(/\r?\n/g, "\\n");
+  }
+
+  function resolveTimeWindow(slotText) {
+    const low = String(slotText || "").toLowerCase();
+    if (low.includes("morning")) return ["090000", "113000"];
+    if (low.includes("afternoon")) return ["133000", "160000"];
+    if (low.includes("evening") || low.includes("night")) return ["183000", "210000"];
+    return ["100000", "120000"];
+  }
+
+  function formatIcsDateOffset(baseDateStr, dayOffset) {
+    const base = baseDateStr ? new Date(`${baseDateStr}T00:00:00`) : new Date();
+    if (Number.isNaN(base.getTime())) {
+      const fallback = new Date();
+      fallback.setDate(fallback.getDate() + dayOffset);
+      return fallback.toISOString().slice(0, 10).replace(/-/g, "");
+    }
+    base.setDate(base.getDate() + Math.max(0, dayOffset));
+    const y = base.getFullYear();
+    const m = String(base.getMonth() + 1).padStart(2, "0");
+    const d = String(base.getDate()).padStart(2, "0");
+    return `${y}${m}${d}`;
+  }
+
+  function downloadTripIcsFile() {
+    const trip = appState?.trip;
+    if (!trip || !trip.destination) {
+      showToast("Generate or load a trip first to export its calendar.", "error");
+      return;
+    }
+
+    const activities = Array.isArray(trip.activities) ? trip.activities : [];
+    if (!activities.length) {
+      showToast("Add at least one activity to your itinerary before exporting.", "error");
+      return;
+    }
+
+    const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+    const lines = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//NOMAD AI//Editorial Travel Studio//EN",
+      "CALSCALE:GREGORIAN",
+      "METHOD:PUBLISH",
+      `X-WR-CALNAME:${escapeIcsText(`${trip.destination} — NOMAD AI Itinerary`)}`,
+    ];
+
+    activities.forEach((act, idx) => {
+      const dayNum = Math.max(1, Number(act.day || 1));
+      const dateCompact = formatIcsDateOffset(trip.start_date, dayNum - 1);
+      const [startHHMMSS, endHHMMSS] = resolveTimeWindow(act.time_slot);
+      const uid = `nomad-${trip.id || "trip"}-${act.id || idx}-${idx}@nomad-ai.app`;
+      const summary = `[Day ${dayNum}] ${act.title || "Planned Stop"}`;
+      const desc = `Category: ${(act.category || "activities").toUpperCase()} | Time Block: ${act.time_slot || "Flexible"} | Est. Cost: ${trip.currency || "USD"} ${Number(act.cost || 0).toLocaleString()} | Planned with NOMAD AI`;
+
+      lines.push(
+        "BEGIN:VEVENT",
+        `UID:${uid}`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART:${dateCompact}T${startHHMMSS}`,
+        `DTEND:${dateCompact}T${endHHMMSS}`,
+        `SUMMARY:${escapeIcsText(summary)}`,
+        `LOCATION:${escapeIcsText(trip.destination)}`,
+        `DESCRIPTION:${escapeIcsText(desc)}`,
+        "END:VEVENT"
+      );
+    });
+
+    lines.push("END:VCALENDAR");
+
+    const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const slug = String(trip.destination)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "itinerary";
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `nomad-ai-${slug}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    showToast(`Exported ${activities.length} calendar events for ${trip.destination}!`, "success");
+  }
+
+  document.getElementById("export-ics-calendar-btn")?.addEventListener("click", downloadTripIcsFile);
+
+  // =========================================================================
+  // 2. 1-CLICK STARTER BLUEPRINTS IN TRIP ARCHITECT
+  // =========================================================================
+  const STARTER_BLUEPRINTS = [
+    {
+      label: "Kyoto Heritage & Tea",
+      tag: "5D · Culture",
+      origin: "New Delhi",
+      destination: "Kyoto, Japan",
+      duration: 5,
+      budget: 1350,
+      currency: "USD",
+      style: "culture",
+      prompt: "Dawn shrine walks in Fushimi Inari, Arashiyama bamboo grove, traditional matcha tea ceremony, and Nishiki Market street food.",
+    },
+    {
+      label: "Pokhara Himalayan Escape",
+      tag: "4D · Adventure",
+      origin: "Patna",
+      destination: "Pokhara, Nepal",
+      duration: 4,
+      budget: 32000,
+      currency: "INR",
+      style: "adventure",
+      prompt: "Sarangkot Annapurna sunrise viewpoint, Phewa Lake boating, World Peace Pagoda hike, and lakeside cafes.",
+    },
+    {
+      label: "Swiss Scenic Rail",
+      tag: "5D · Nature",
+      origin: "London",
+      destination: "Zermatt, Switzerland",
+      duration: 5,
+      budget: 2400,
+      currency: "USD",
+      style: "nature",
+      prompt: "Gornergrat mountain railway, Matterhorn Glacier Paradise, alpine lake reflection trail, and Swiss fondue evening.",
+    },
+    {
+      label: "Bali Coastal & Temples",
+      tag: "6D · Relax",
+      origin: "Bengaluru",
+      destination: "Ubud & Nusa Penida, Bali",
+      duration: 6,
+      budget: 78000,
+      currency: "INR",
+      style: "relaxation",
+      prompt: "Tegallalang rice terraces, Tirta Empul water temple, Uluwatu cliff sunset, and Nusa Penida coastal viewpoints.",
+    },
+  ];
+
+  const plannerForm = document.querySelector("#planner form");
+  if (plannerForm && !document.getElementById("planner-blueprints-bar")) {
+    const bpBar = document.createElement("div");
+    bpBar.id = "planner-blueprints-bar";
+    bpBar.className = "planner-blueprints-bar";
+    bpBar.innerHTML = `
+      <span class="planner-blueprints-label">1-Click Starter Blueprints</span>
+      <div class="planner-blueprints-pills">
+        ${STARTER_BLUEPRINTS.map(
+          (bp, idx) => `
+          <button type="button" class="blueprint-chip" data-bp-idx="${idx}">
+            <span>${esc(bp.label)}</span>
+            <small>${esc(bp.tag)}</small>
+          </button>`
+        ).join("")}
+      </div>
+    `;
+    plannerForm.appendChild(bpBar);
+
+    bpBar.addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-bp-idx]");
+      if (!chip) return;
+      const bp = STARTER_BLUEPRINTS[Number(chip.dataset.bpIdx)];
+      if (!bp) return;
+
+      const setField = (selector, val) => {
+        const el = plannerForm.querySelector(selector);
+        if (!el) return;
+        if (el.tagName === "SELECT") {
+          const hasOpt = Array.from(el.options).some((o) => o.value.toLowerCase() === String(val).toLowerCase());
+          if (hasOpt) el.value = val;
+        } else {
+          el.value = String(val);
+        }
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+
+      setField('#origin-input, [name="origin"]', bp.origin);
+      setField('#destination-input, [name="destination"]', bp.destination);
+      setField('#duration-input, [name="duration"]', bp.duration);
+      setField('#budget-input, [name="budget"]', bp.budget);
+      setField('#currency-select, [name="currency"]', bp.currency);
+      setField('#travel-style-select, [name="travel_style"]', bp.style);
+      setField('#prompt-input, [name="prompt"]', bp.prompt);
+
+      const startEl = plannerForm.querySelector('#start-date-input, [name="start_date"]');
+      if (startEl && !startEl.value) {
+        const nextWeek = new Date();
+        nextWeek.setDate(nextWeek.getDate() + 7);
+        startEl.value = nextWeek.toISOString().slice(0, 10);
+      }
+
+      showToast(`Launching ${bp.label} blueprint...`, "info");
+      if (typeof plannerForm.requestSubmit === "function") {
+        plannerForm.requestSubmit();
+      } else {
+        plannerForm.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+      }
+    });
+  }
+})();

@@ -4222,3 +4222,55 @@ body[data-studio-view="toolkit"] #bookings-section {
   font-size: 0.74rem;
   color: var(--text-secondary);
 }
+
+/* ==================== UPGRADE 2: STARTER BLUEPRINTS & CALENDAR SYNC ==================== */
+.planner-blueprints-bar {
+  margin-top: 1.15rem;
+  padding-top: 0.95rem;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.planner-blueprints-label {
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+.planner-blueprints-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.blueprint-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.42rem 0.82rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-page);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.14s ease;
+}
+
+.blueprint-chip:hover {
+  border-color: var(--brand-primary);
+  background: var(--bg-accent-soft);
+  transform: translateY(-1px);
+}
+
+.blueprint-chip small {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--brand-primary);
+}
