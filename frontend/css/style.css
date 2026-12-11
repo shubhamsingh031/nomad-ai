@@ -1447,3 +1447,310 @@ textarea:focus {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }
+
+/* ==================== PHASE 12: MOBILE APP EXPERIENCE ==================== */
+.mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  body {
+    padding-bottom: 5.4rem;
+  }
+
+  .container {
+    width: 93%;
+  }
+
+  /* Compact single-row mobile top bar */
+  .header-inner {
+    padding: 0.58rem 0;
+    gap: 0.45rem;
+    flex-wrap: nowrap;
+  }
+
+  .brand {
+    gap: 0.5rem;
+    flex-shrink: 0;
+  }
+
+  .brand-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    font-size: 1rem;
+  }
+
+  .brand-name {
+    font-size: 0.96rem;
+  }
+
+  .brand-tagline,
+  .main-nav {
+    display: none;
+  }
+
+  .header-actions {
+    gap: 0.32rem;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .header-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .header-actions .status-badge,
+  .header-actions .user-badge,
+  .header-actions .btn-sm {
+    font-size: 0.7rem;
+    padding: 0.32rem 0.6rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* Floating frosted-glass bottom dock for thumb navigation */
+  .mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: center;
+    position: fixed;
+    bottom: 0.7rem;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(94%, 440px);
+    padding: 0.42rem 0.35rem;
+    border-radius: 999px;
+    z-index: 85;
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--border-color);
+    box-shadow: 0 14px 34px rgba(15, 23, 42, 0.18);
+  }
+
+  [data-theme="dark"] .mobile-bottom-nav {
+    background: rgba(11, 23, 38, 0.9);
+    border-color: rgba(45, 212, 191, 0.24);
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.7);
+  }
+
+  .mobile-nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.18rem;
+    text-decoration: none;
+    color: var(--text-secondary);
+    font-size: 0.66rem;
+    font-weight: 700;
+    padding: 0.32rem 0.2rem;
+    border-radius: 999px;
+    transition: color 0.15s ease, background-color 0.15s ease;
+  }
+
+  .mobile-nav-item:hover,
+  .mobile-nav-item:active {
+    color: var(--brand-primary);
+    background: var(--bg-accent-soft);
+  }
+
+  /* Editorial Hero Card Frame & Horizontal Swipe Feature Strip */
+  .hero-section {
+    padding: 1.15rem 0 1.25rem;
+  }
+
+  .hero-grid {
+    gap: 1.25rem;
+  }
+
+  .hero-copy {
+    padding: 1.25rem 1.15rem;
+    border-radius: var(--radius-lg);
+    background: linear-gradient(155deg, rgba(13, 92, 84, 0.1) 0%, rgba(217, 93, 57, 0.1) 100%);
+    border: 1px solid var(--border-color);
+  }
+
+  [data-theme="dark"] .hero-copy {
+    background: linear-gradient(155deg, rgba(20, 184, 166, 0.13) 0%, rgba(245, 158, 11, 0.1) 100%);
+    border-color: rgba(45, 212, 191, 0.2);
+  }
+
+  .hero-copy h1 {
+    font-size: 2.05rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .hero-subtitle {
+    font-size: 0.92rem;
+    margin-bottom: 1rem;
+  }
+
+  .hero-cta-strip {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    margin-bottom: 1.15rem;
+  }
+
+  .hero-cta-strip .btn {
+    padding: 0.58rem 0.75rem;
+    font-size: 0.8rem;
+  }
+
+  .hero-feature-cards {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    gap: 0.7rem;
+    padding-bottom: 0.2rem;
+    scrollbar-width: none;
+  }
+
+  .hero-feature-cards::-webkit-scrollbar {
+    display: none;
+  }
+
+  .hero-mini-card {
+    flex: 0 0 78%;
+    scroll-snap-align: start;
+    padding: 0.85rem 0.95rem;
+  }
+
+  /* Horizontal Swipeable Mood Filter Bar */
+  .wanderlust-filters {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 0.3rem;
+    scrollbar-width: none;
+  }
+
+  .wanderlust-filters::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mood-pill,
+  #refresh-escapes-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  /* Horizontal Swipeable Magazine Postcard Carousel on Phones */
+  .wanderlust-grid {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    gap: 0.85rem;
+    padding: 0.15rem 0 0.65rem;
+    scrollbar-width: none;
+  }
+
+  .wanderlust-grid::-webkit-scrollbar {
+    display: none;
+  }
+
+  .wanderlust-grid .postcard,
+  .wanderlust-grid .postcard-skeleton {
+    flex: 0 0 84%;
+    scroll-snap-align: start;
+  }
+
+  .postcard-media {
+    height: 225px;
+  }
+
+  .postcard-body {
+    padding: 1rem;
+  }
+
+  .postcard-title-row h3 {
+    font-size: 1.15rem;
+  }
+
+  /* Swipeable Destination Photo Reel */
+  .dest-photo-grid {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    gap: 0.75rem;
+    padding-bottom: 0.35rem;
+    scrollbar-width: none;
+  }
+
+  .dest-photo-grid::-webkit-scrollbar {
+    display: none;
+  }
+
+  .dest-photo-card {
+    flex: 0 0 82%;
+    scroll-snap-align: start;
+  }
+
+  .dest-photo-card img {
+    height: 210px;
+  }
+
+  /* Balanced Mobile Cards, Forms & Touch Targets */
+  .card {
+    padding: 1.15rem;
+    border-radius: 18px;
+  }
+
+  .card-header h2,
+  .card-header h3 {
+    font-size: 1.32rem;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+    padding: 0.62rem 0.8rem;
+  }
+
+  .form-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+
+  #ai-generate-btn {
+    grid-column: span 2;
+  }
+
+  .workspace-toolbar {
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 0.25rem;
+    scrollbar-width: none;
+  }
+
+  .workspace-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .workspace-toolbar > * {
+    flex-shrink: 0;
+  }
+
+  .dest-facts-grid,
+  .budget-stats,
+  .map-telemetry-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .leaflet-map-canvas {
+    height: 300px;
+  }
+
+  .toast-container {
+    bottom: 5.15rem;
+    right: 0.85rem;
+    left: 0.85rem;
+    max-width: none;
+  }
+}
