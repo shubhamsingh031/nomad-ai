@@ -16,6 +16,7 @@ from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session, selectinload
 
 import ai_service
+import booking_service
 import destination_service
 import geo_service
 from auth import (
@@ -65,6 +66,10 @@ def _parse_allowed_origins() -> list[str]:
 # ---------------------------------------------------------------------------
 # 1. FASTAPI APPLICATION INITIALIZATION
 # ---------------------------------------------------------------------------
+import database
+import models
+models.Base.metadata.create_all(bind=database.engine)
+
 app = FastAPI(
     title="NOMAD AI API",
     description="Backend REST API for NOMAD AI — Plan smarter. Explore further.",
@@ -623,3 +628,149 @@ def get_destination_guide_endpoint(destination: str) -> dict:
 def get_featured_escapes_endpoint(mood: str = "all", refresh: bool = False) -> dict:
     """Returns 6 AI-curated travel escape postcards with live Wikimedia photos."""
     return destination_service.get_featured_escapes(mood=mood, refresh=refresh)
+
+
+# ---------------------------------------------------------------------------
+# 9. SIMULATED BOOKING HUB & DIGITAL E-TICKET WALLET ENDPOINTS
+# ---------------------------------------------------------------------------
+from pydantic import BaseModel, Field
+
+class ConfirmBookingRequest(BaseModel):
+    trip_id: Optional[str] = None
+    booking_type: str = Field(default="flight", max_length=30)
+    provider: str = Field(..., min_length=1, max_length=120)
+    title: str = Field(..., min_length=1, max_length=180)
+    subtitle: str = Field(default="", max_length=220)
+    origin: str = Field(default="", max_length=120)
+    destination: str = Field(..., min_length=1, max_length=120)
+    travel_date: str = Field(..., min_length=4, max_length=30)
+    time_window: str = Field(default="", max_length=60)
+    guests: int = Field(default=1, ge=1, le=20)
+    passenger_name: str = Field(default="Guest Traveler", min_length=1, max_length=120)
+    cabin_or_room: str = Field(default="Standard", max_length=120)
+    price: float = Field(default=0.0, ge=0.0)
+    currency: str = Field(default="USD", max_length=10)
+
+
+ConfirmBookingRequest.model_rebuild()
+
+
+def _serialize_booking(b: models.Booking) -> dict:
+    return {
+        "id": b.id,
+        "trip_id": b.trip_id,
+        "booking_type": b.booking_type,
+        "provider": b.provider,
+        "title": b.title,
+        "subtitle": b.subtitle,
+        "origin": b.origin,
+        "destination": b.destination,
+        "travel_date": b.travel_date,
+        "time_window": b.time_window,
+        "guests": b.guests,
+        "passenger_name": b.passenger_name,
+        "cabin_or_room": b.cabin_or_room,
+        "price": b.price,
+        "currency": b.currency,
+        "pnr_code": b.pnr_code,
+        "status": b.status,
+        "created_at": b.created_at.isoformat() if b.created_at else None,
+    }
+
+
+@app.get("/api/bookings/search", tags=["Bookings"])
+def search_bookings_endpoint(
+    booking_type: str = "flight",
+    origin: str = "New Delhi",
+    destination: str = "Nepal",
+    travel_date: str = "2026-12-20",
+    guests: int = 1,
+    budget: float = 1000.0,
+    currency: str = "USD",
+    travel_style: str = "balanced",
+) -> dict:
+    """Generates 4 AI-tailored flight, train, hotel, or experience options."""
+    if len(destination.strip()) < 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please enter a destination to search bookings.",
+        )
+    return booking_service.search_booking_options(
+        booking_type=booking_type,
+        origin=origin,
+        destination=destination,
+        travel_date=travel_date,
+        guests=guests,
+        budget=budget,
+        currency=currency,
+        travel_style=travel_style,
+    )
+
+
+@app.post("/api/bookings/confirm", status_code=status.HTTP_201_CREATED, tags=["Bookings"])
+def confirm_booking_endpoint(
+    payload: ConfirmBookingRequest,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+) -> dict:
+    """Issues a simulated e-ticket / hotel voucher and saves it to PostgreSQL."""
+    pnr = booking_service.generate_pnr(payload.booking_type)
+    record = models.Booking(
+        user_id=current_user.id if current_user else None,
+        trip_id=payload.trip_id or None,
+        booking_type=payload.booking_type.strip().lower(),
+        provider=payload.provider.strip(),
+        title=payload.title.strip(),
+        subtitle=payload.subtitle.strip(),
+        origin=payload.origin.strip(),
+        destination=payload.destination.strip(),
+        travel_date=payload.travel_date.strip(),
+        time_window=payload.time_window.strip(),
+        guests=payload.guests,
+        passenger_name=payload.passenger_name.strip() or (current_user.name if current_user else "Guest Traveler"),
+        cabin_or_room=payload.cabin_or_room.strip(),
+        price=float(payload.price),
+        currency=payload.currency.strip().upper(),
+        pnr_code=pnr,
+        status="CONFIRMED",
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    return {"booking": _serialize_booking(record)}
+
+
+@app.get("/api/bookings", tags=["Bookings"])
+def list_bookings_endpoint(
+    trip_id: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+) -> dict:
+    """Lists confirmed e-tickets and vouchers from PostgreSQL."""
+    query = db.query(models.Booking)
+    if current_user:
+        query = query.filter(models.Booking.user_id == current_user.id)
+    elif trip_id:
+        query = query.filter(models.Booking.trip_id == trip_id)
+    else:
+        query = query.filter(models.Booking.user_id.is_(None))
+
+    rows = query.order_by(models.Booking.created_at.desc()).limit(30).all()
+    return {"bookings": [_serialize_booking(r) for r in rows]}
+
+
+@app.delete("/api/bookings/{booking_id}", tags=["Bookings"])
+def delete_booking_endpoint(
+    booking_id: str,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+) -> dict:
+    """Cancels and removes a simulated booking from the wallet."""
+    record = db.query(models.Booking).filter(models.Booking.id == booking_id).first()
+    if not record:
+        raise HTTPException(status_code=404, detail="Booking not found.")
+    if record.user_id and (not current_user or record.user_id != current_user.id):
+        raise HTTPException(status_code=403, detail="Not authorized to cancel this booking.")
+    db.delete(record)
+    db.commit()
+    return {"deleted": True, "id": booking_id}

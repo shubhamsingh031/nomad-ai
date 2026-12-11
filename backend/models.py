@@ -100,3 +100,43 @@ class Activity(Base):
     cost: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
 
     trip: Mapped["Trip"] = relationship("Trip", back_populates="activities")
+
+
+class Booking(Base):
+    """Represents a simulated flight, train, hotel, or experience reservation."""
+
+    __tablename__ = "bookings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    user_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    trip_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("trips.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    booking_type: Mapped[str] = mapped_column(String(30), nullable=False, default="flight")
+    provider: Mapped[str] = mapped_column(String(120), nullable=False)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    subtitle: Mapped[str] = mapped_column(String(220), nullable=False, default="")
+    origin: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    destination: Mapped[str] = mapped_column(String(120), nullable=False)
+    travel_date: Mapped[str] = mapped_column(String(30), nullable=False)
+    time_window: Mapped[str] = mapped_column(String(60), nullable=False, default="")
+    guests: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    passenger_name: Mapped[str] = mapped_column(String(120), nullable=False, default="Guest Traveler")
+    cabin_or_room: Mapped[str] = mapped_column(String(120), nullable=False, default="Standard")
+    price: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    currency: Mapped[str] = mapped_column(String(10), nullable=False, default="USD")
+    pnr_code: Mapped[str] = mapped_column(String(24), unique=True, index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="CONFIRMED")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+    )

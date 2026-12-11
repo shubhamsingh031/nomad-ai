@@ -2637,3 +2637,375 @@ function initWanderlustFeed() {
     new MutationObserver(tagCategories).observe(itineraryList, { childList: true });
   }
 })();
+
+// --------------------------------------------------------------------------
+// 16. PHASE 14: SIMULATED BOOKING HUB & DIGITAL E-TICKET WALLET
+// --------------------------------------------------------------------------
+(function initBookingHub() {
+  const tabsEl = document.getElementById("booking-tabs");
+  const searchForm = document.getElementById("booking-search-form");
+  const resultsGrid = document.getElementById("booking-results-grid");
+  const walletGrid = document.getElementById("booking-wallet-grid");
+  const walletEmpty = document.getElementById("booking-wallet-empty");
+  const syncTripBtn = document.getElementById("book-sync-trip-btn");
+  const refreshWalletBtn = document.getElementById("refresh-wallet-btn");
+
+  const checkoutModal = document.getElementById("booking-checkout-modal");
+  const checkoutForm = document.getElementById("booking-checkout-form");
+  const closeCheckoutBtn = document.getElementById("close-checkout-btn");
+
+  if (!searchForm || !resultsGrid) return;
+
+  let activeBookingType = "flight";
+  let lastSearchOptions = [];
+  let selectedOption = null;
+  let savedTickets = [];
+
+  function syncBookingInputsFromPlanner() {
+    const trip = appState?.trip;
+    const origEl = document.getElementById("book-origin");
+    const destEl = document.getElementById("book-destination");
+    const dateEl = document.getElementById("book-date");
+    const currEl = document.getElementById("book-currency");
+
+    if (origEl) origEl.value = trip?.origin || elements?.origin?.value || "New Delhi";
+    if (destEl) destEl.value = trip?.destination || elements?.destination?.value || "Nepal";
+    if (dateEl) dateEl.value = trip?.startDate || elements?.startDate?.value || new Date().toISOString().slice(0, 10);
+    if (currEl) currEl.value = trip?.currency || elements?.currency?.value || "USD";
+  }
+
+  function renderBookingOptions(options, currency) {
+    lastSearchOptions = Array.isArray(options) ? options : [];
+    if (!lastSearchOptions.length) {
+      resultsGrid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;"><p>No options returned. Enter a destination above and click <strong>Search AI Options</strong>.</p></div>`;
+      return;
+    }
+
+    resultsGrid.innerHTML = lastSearchOptions
+      .map(
+        (opt, idx) => `
+        <article class="booking-option-card">
+          <div>
+            <div class="booking-opt-top">
+              <span class="booking-provider">${escapeGuideHtml(opt.provider)}</span>
+              <span class="booking-opt-badge">${escapeGuideHtml(opt.badge || "Available")}</span>
+            </div>
+            <h4>${escapeGuideHtml(opt.title)}</h4>
+            <p class="booking-opt-time">${escapeGuideHtml(opt.time_window || "")}</p>
+            <p class="booking-opt-sub">${escapeGuideHtml(opt.subtitle || "")}</p>
+            <p class="booking-opt-sub"><strong>Class / Room:</strong> ${escapeGuideHtml(opt.cabin_or_room || "")}</p>
+            <div class="booking-perks">
+              ${(opt.highlights || [])
+                .map((h) => `<span class="booking-perk-pill">${escapeGuideHtml(h)}</span>`)
+                .join("")}
+            </div>
+          </div>
+          <div class="booking-opt-footer">
+            <span class="booking-price-tag">${escapeGuideHtml(currency)} ${Number(opt.price || 0).toLocaleString()}</span>
+            <div class="booking-opt-btns">
+              <a href="${escapeGuideHtml(opt.external_url || "#")}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm" title="Compare on live travel site">Live ↗</a>
+              <button type="button" class="btn btn-primary btn-sm" data-book-idx="${idx}">Instant Book</button>
+            </div>
+          </div>
+        </article>
+      `
+      )
+      .join("");
+  }
+
+  async function runBookingSearch(event) {
+    if (event) event.preventDefault();
+    const origin = (document.getElementById("book-origin")?.value || "New Delhi").trim();
+    const destination = (document.getElementById("book-destination")?.value || "").trim();
+    const travelDate = document.getElementById("book-date")?.value || new Date().toISOString().slice(0, 10);
+    const guests = Number(document.getElementById("book-guests")?.value || 1);
+    const currency = document.getElementById("book-currency")?.value || "USD";
+    const statusEl = document.getElementById("booking-search-status");
+    const searchBtn = document.getElementById("book-search-btn");
+
+    if (!destination) {
+      if (statusEl) {
+        statusEl.textContent = "Enter a destination city first.";
+        statusEl.className = "inline-status is-error";
+      }
+      return;
+    }
+
+    if (searchBtn) {
+      searchBtn.disabled = true;
+      searchBtn.textContent = "Searching AI...";
+    }
+    if (statusEl) {
+      statusEl.textContent = `Finding ${activeBookingType} options for ${destination}...`;
+      statusEl.className = "inline-status";
+    }
+    resultsGrid.innerHTML = Array.from({ length: 4 })
+      .map(() => `<div class="postcard-skeleton" style="height: 250px;" aria-hidden="true"></div>`)
+      .join("");
+
+    try {
+      const params = new URLSearchParams({
+        booking_type: activeBookingType,
+        origin,
+        destination,
+        travel_date: travelDate,
+        guests: String(guests),
+        budget: String(appState?.trip?.budget || 1200),
+        currency,
+        travel_style: appState?.trip?.travelStyle || "balanced",
+      });
+      const data = await apiRequest(`/bookings/search?${params.toString()}`, { method: "GET" });
+      renderBookingOptions(data.options || [], data.currency || currency);
+      if (statusEl) {
+        statusEl.textContent = `Showing ${(data.options || []).length} simulated ${activeBookingType} options.`;
+        statusEl.className = "inline-status is-success";
+      }
+    } catch (error) {
+      resultsGrid.innerHTML = "";
+      if (statusEl) {
+        statusEl.textContent = `Search failed: ${error.message}`;
+        statusEl.className = "inline-status is-error";
+      }
+    } finally {
+      if (searchBtn) {
+        searchBtn.disabled = false;
+        searchBtn.textContent = "Search AI Options";
+      }
+    }
+  }
+
+  function openCheckoutForOption(idx) {
+    const opt = lastSearchOptions[idx];
+    if (!opt || !checkoutModal) return;
+
+    const currency = document.getElementById("book-currency")?.value || "USD";
+    const origin = (document.getElementById("book-origin")?.value || "").trim();
+    const destination = (document.getElementById("book-destination")?.value || "").trim();
+    const travelDate = document.getElementById("book-date")?.value || new Date().toISOString().slice(0, 10);
+    const guests = Number(document.getElementById("book-guests")?.value || 1);
+
+    selectedOption = {
+      ...opt,
+      booking_type: activeBookingType,
+      origin,
+      destination,
+      travel_date: travelDate,
+      guests,
+      currency,
+    };
+
+    document.getElementById("checkout-summary-subtitle").textContent = `${opt.provider} · ${travelDate} · ${guests} Traveler(s)`;
+    document.getElementById("checkout-preview-box").innerHTML = `
+      <strong>${escapeGuideHtml(opt.title)}</strong><br />
+      <span>${escapeGuideHtml(opt.time_window || "")} · ${escapeGuideHtml(opt.subtitle || "")}</span><br />
+      <strong>Total Sandbox Fare: ${escapeGuideHtml(currency)} ${Number(opt.price || 0).toLocaleString()}</strong>
+    `;
+
+    const passengerInput = document.getElementById("checkout-passenger");
+    if (passengerInput && !passengerInput.value) {
+      passengerInput.value = appState?.user?.name || "Shubham Singh";
+    }
+    const seatInput = document.getElementById("checkout-seat");
+    if (seatInput) seatInput.value = opt.cabin_or_room || "Standard";
+
+    const st = document.getElementById("checkout-status");
+    if (st) st.textContent = "";
+    checkoutModal.hidden = false;
+  }
+
+  function renderWalletTickets(tickets) {
+    savedTickets = Array.isArray(tickets) ? tickets : [];
+    if (!walletGrid || !walletEmpty) return;
+
+    if (!savedTickets.length) {
+      walletEmpty.hidden = false;
+      walletGrid.innerHTML = "";
+      return;
+    }
+
+    walletEmpty.hidden = true;
+    const typeLabels = {
+      flight: "✈ BOARDING PASS",
+      train: "🚆 RAIL E-TICKET",
+      hotel: "🏨 HOTEL VOUCHER",
+      experience: "🎟 EXPERIENCE PASS",
+    };
+
+    walletGrid.innerHTML = savedTickets
+      .map(
+        (t, idx) => `
+        <article class="eticket-card">
+          <div class="eticket-stub-top">
+            <strong>${typeLabels[t.booking_type] || "🎟 RESERVATION"}</strong>
+            <span class="eticket-pnr">PNR: ${escapeGuideHtml(t.pnr_code)}</span>
+          </div>
+          <div class="eticket-body">
+            <h4>${escapeGuideHtml(t.title)}</h4>
+            <p class="eticket-meta">${escapeGuideHtml(t.provider)} · ${escapeGuideHtml(t.travel_date)}</p>
+            <div class="eticket-grid-info">
+              <div><strong>Traveler:</strong><br />${escapeGuideHtml(t.passenger_name)} (${t.guests})</div>
+              <div><strong>Class / Room:</strong><br />${escapeGuideHtml(t.cabin_or_room)}</div>
+              <div><strong>Schedule:</strong><br />${escapeGuideHtml(t.time_window || "Confirmed")}</div>
+              <div><strong>Paid (Sandbox):</strong><br />${escapeGuideHtml(t.currency)} ${Number(t.price || 0).toLocaleString()}</div>
+            </div>
+            <div class="eticket-barcode" aria-hidden="true"></div>
+            <div class="eticket-actions">
+              <button type="button" class="btn btn-secondary btn-sm" data-sync-ticket-idx="${idx}">
+                + Add to Trip Budget
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" data-cancel-ticket-id="${escapeGuideHtml(t.id)}">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </article>
+      `
+      )
+      .join("");
+  }
+
+  async function loadBookingWallet() {
+    try {
+      const tripParam = appState?.trip?.id ? `?trip_id=${encodeURIComponent(appState.trip.id)}` : "";
+      const data = await apiRequest(`/bookings${tripParam}`, { method: "GET" });
+      renderWalletTickets(data.bookings || []);
+    } catch {
+      renderWalletTickets([]);
+    }
+  }
+
+  // Event Listeners
+  tabsEl?.addEventListener("click", (event) => {
+    const tab = event.target.closest("[data-btype]");
+    if (!tab) return;
+    tabsEl.querySelectorAll(".booking-tab").forEach((t) => t.classList.remove("is-active"));
+    tab.classList.add("is-active");
+    activeBookingType = tab.dataset.btype || "flight";
+    runBookingSearch();
+  });
+
+  searchForm.addEventListener("submit", runBookingSearch);
+
+  syncTripBtn?.addEventListener("click", () => {
+    syncBookingInputsFromPlanner();
+    runBookingSearch();
+  });
+
+  resultsGrid.addEventListener("click", (event) => {
+    const bookBtn = event.target.closest("[data-book-idx]");
+    if (!bookBtn) return;
+    openCheckoutForOption(Number(bookBtn.dataset.bookIdx));
+  });
+
+  closeCheckoutBtn?.addEventListener("click", () => {
+    if (checkoutModal) checkoutModal.hidden = true;
+  });
+
+  checkoutModal?.addEventListener("click", (event) => {
+    if (event.target === checkoutModal) checkoutModal.hidden = true;
+  });
+
+  checkoutForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!selectedOption) return;
+
+    const confirmBtn = document.getElementById("confirm-booking-btn");
+    const statusEl = document.getElementById("checkout-status");
+    const passengerName = (document.getElementById("checkout-passenger")?.value || "Guest Traveler").trim();
+    const cabinOrRoom = (document.getElementById("checkout-seat")?.value || selectedOption.cabin_or_room || "Standard").trim();
+
+    if (confirmBtn) {
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = "Processing Sandbox Payment...";
+    }
+    if (statusEl) {
+      statusEl.textContent = "Authorizing demo payment & generating PNR...";
+      statusEl.className = "inline-status";
+    }
+
+    try {
+      const payload = {
+        trip_id: appState?.trip?.id || null,
+        booking_type: selectedOption.booking_type,
+        provider: selectedOption.provider,
+        title: selectedOption.title,
+        subtitle: selectedOption.subtitle || "",
+        origin: selectedOption.origin || "",
+        destination: selectedOption.destination,
+        travel_date: selectedOption.travel_date,
+        time_window: selectedOption.time_window || "",
+        guests: selectedOption.guests || 1,
+        passenger_name: passengerName,
+        cabin_or_room: cabinOrRoom,
+        price: Number(selectedOption.price || 0),
+        currency: selectedOption.currency || "USD",
+      };
+
+      const res = await apiRequest("/bookings/confirm", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+
+      if (checkoutModal) checkoutModal.hidden = true;
+      showToast(`Confirmed! PNR ${res.booking.pnr_code} added to your E-Ticket Wallet.`, "success");
+      await loadBookingWallet();
+    } catch (error) {
+      if (statusEl) {
+        statusEl.textContent = `Booking failed: ${error.message}`;
+        statusEl.className = "inline-status is-error";
+      }
+    } finally {
+      if (confirmBtn) {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = "Issue Simulated E-Ticket";
+      }
+    }
+  });
+
+  walletGrid?.addEventListener("click", async (event) => {
+    const cancelBtn = event.target.closest("[data-cancel-ticket-id]");
+    if (cancelBtn) {
+      const id = cancelBtn.dataset.cancelTicketId;
+      try {
+        await apiRequest(`/bookings/${encodeURIComponent(id)}`, { method: "DELETE" });
+        showToast("Reservation cancelled and removed from wallet.", "success");
+        await loadBookingWallet();
+      } catch (error) {
+        showToast(`Could not cancel: ${error.message}`, "error");
+      }
+      return;
+    }
+
+    const syncBtn = event.target.closest("[data-sync-ticket-idx]");
+    if (syncBtn) {
+      const ticket = savedTickets[Number(syncBtn.dataset.syncTicketIdx)];
+      if (!ticket) return;
+      if (!appState?.trip) {
+        showToast("Create or generate a trip in the Trip Architect first to sync expenses.", "error");
+        return;
+      }
+
+      const catMap = {
+        flight: "transport",
+        train: "transport",
+        hotel: "accommodation",
+        experience: "activities",
+      };
+
+      if (elements?.activityDay) elements.activityDay.value = "1";
+      if (elements?.activityTime) elements.activityTime.value = "Flexible";
+      if (elements?.activityTitle) elements.activityTitle.value = `[Booked · ${ticket.pnr_code}] ${ticket.title}`;
+      if (elements?.activityCategory) elements.activityCategory.value = catMap[ticket.booking_type] || "activities";
+      if (elements?.activityCost) elements.activityCost.value = String(ticket.price || 0);
+
+      document.getElementById("activity-form")?.requestSubmit();
+      showToast(`Added ${ticket.title} to your active trip itinerary & budget!`, "success");
+    }
+  });
+
+  refreshWalletBtn?.addEventListener("click", loadBookingWallet);
+
+  // Initialize inputs & load existing wallet tickets on page start
+  syncBookingInputsFromPlanner();
+  loadBookingWallet();
+})();

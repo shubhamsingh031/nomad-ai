@@ -40,6 +40,7 @@
         <a href="#planner" class="nav-link">Trip Planner</a>
         <a href="#discover-section" class="nav-link">AI Match</a>
         <a href="#workspace" class="nav-link">Workspace</a>
+        <a href="#booking-section" class="nav-link">Bookings</a>
         <a href="#compare-section" class="nav-link">Compare</a>
         <a href="#map-section" class="nav-link">Route Map</a>
       </nav>
@@ -620,6 +621,89 @@
       </div>
     </section>
 
+    <!-- SIMULATED BOOKING HUB & DIGITAL E-TICKET WALLET -->
+    <section id="booking-section" class="booking-section">
+      <div class="container">
+        <div class="card booking-hub-card">
+          <div class="booking-hub-header">
+            <div>
+              <span class="eyebrow">Simulated Reservations &amp; Wallet</span>
+              <h2>Flights, Trains, Hotels &amp; Experiences</h2>
+              <p>Search AI-simulated fares for your route, book instantly with demo checkout (no real card needed), and collect digital boarding passes.</p>
+            </div>
+            <span class="status-badge is-active">Sandbox Checkout</span>
+          </div>
+
+          <!-- Category Tabs -->
+          <div id="booking-tabs" class="booking-tabs" role="tablist" aria-label="Booking categories">
+            <button type="button" class="booking-tab is-active" data-btype="flight">✈ Flights</button>
+            <button type="button" class="booking-tab" data-btype="train">🚆 Trains</button>
+            <button type="button" class="booking-tab" data-btype="hotel">🏨 Hotels</button>
+            <button type="button" class="booking-tab" data-btype="experience">🎟 Experiences</button>
+          </div>
+
+          <!-- Search Bar -->
+          <form id="booking-search-form" class="booking-search-form" novalidate>
+            <div class="booking-search-grid">
+              <div class="form-group">
+                <label for="book-origin">From</label>
+                <input type="text" id="book-origin" placeholder="e.g., New Delhi" />
+              </div>
+              <div class="form-group">
+                <label for="book-destination">To / City <span class="required">*</span></label>
+                <input type="text" id="book-destination" placeholder="e.g., Nepal" required />
+              </div>
+              <div class="form-group">
+                <label for="book-date">Date</label>
+                <input type="date" id="book-date" />
+              </div>
+              <div class="form-group">
+                <label for="book-guests">Travelers</label>
+                <input type="number" id="book-guests" min="1" max="12" value="1" />
+              </div>
+              <div class="form-group">
+                <label for="book-currency">Currency</label>
+                <select id="book-currency">
+                  <option value="USD">USD ($)</option>
+                  <option value="INR">INR (₹)</option>
+                  <option value="EUR">EUR (€)</option>
+                  <option value="GBP">GBP (£)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="booking-search-actions">
+              <button type="submit" id="book-search-btn" class="btn btn-primary btn-sm">
+                Search AI Options
+              </button>
+              <button type="button" id="book-sync-trip-btn" class="btn btn-secondary btn-sm">
+                Sync from Active Trip
+              </button>
+              <span id="booking-search-status" class="inline-status" role="status" aria-live="polite"></span>
+            </div>
+          </form>
+
+          <!-- AI Search Options Grid -->
+          <div id="booking-results-grid" class="booking-results-grid" aria-live="polite"></div>
+
+          <!-- Digital E-Ticket & Voucher Wallet -->
+          <div class="wallet-divider">
+            <div>
+              <span class="eyebrow">PostgreSQL Travel Locker</span>
+              <h3>My Confirmed E-Tickets &amp; Vouchers</h3>
+            </div>
+            <button type="button" id="refresh-wallet-btn" class="btn btn-ghost btn-sm">Refresh Wallet</button>
+          </div>
+
+          <div id="booking-wallet-empty" class="empty-state">
+            <p>No tickets booked yet. Search a flight, train, hotel, or experience above and click <strong>Instant Book</strong> to issue a simulated pass.</p>
+          </div>
+
+          <div id="booking-wallet-grid" class="booking-wallet-grid" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- TRIP COMPARISON SECTION -->
     <section id="compare-section" class="compare-section">
       <div class="container">
@@ -713,6 +797,52 @@
     </section>
 
   </main>
+
+  <!-- ==================== SIMULATED BOOKING CHECKOUT MODAL ==================== -->
+  <div id="booking-checkout-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="checkout-modal-title" hidden>
+    <div class="modal-panel card checkout-modal-panel">
+      <div class="modal-header">
+        <div>
+          <span class="eyebrow">Sandbox Checkout · Zero Real Charge</span>
+          <h2 id="checkout-modal-title">Confirm Reservation</h2>
+          <p id="checkout-summary-subtitle"></p>
+        </div>
+        <button type="button" id="close-checkout-btn" class="btn btn-ghost btn-sm">Close</button>
+      </div>
+
+      <div id="checkout-preview-box" class="checkout-preview-box"></div>
+
+      <form id="booking-checkout-form" novalidate>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="checkout-passenger">Lead Traveler Name <span class="required">*</span></label>
+            <input type="text" id="checkout-passenger" placeholder="e.g., Shubham Singh" required />
+          </div>
+          <div class="form-group">
+            <label for="checkout-seat">Seat / Coach / Room Preference</label>
+            <input type="text" id="checkout-seat" placeholder="e.g., Window 14A / Lower Berth / King Bed" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="checkout-payment-method">Dummy Payment Method (Experiment Mode)</label>
+          <select id="checkout-payment-method">
+            <option value="Nomad Demo Card •••• 4242 (Instant Approval)">Nomad Demo Card •••• 4242 (Instant Approval)</option>
+            <option value="Sandbox UPI · nomad@okdemo (Instant Approval)">Sandbox UPI · nomad@okdemo (Instant Approval)</option>
+            <option value="NOMAD AI Explorer Credits (Free Sandbox)">NOMAD AI Explorer Credits (Free Sandbox)</option>
+          </select>
+        </div>
+
+        <div id="checkout-status" class="inline-status" role="status" aria-live="polite"></div>
+
+        <div class="form-actions">
+          <button type="submit" id="confirm-booking-btn" class="btn btn-primary" style="width: 100%;">
+            Issue Simulated E-Ticket
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- ==================== POSTGRESQL SAVED TRIPS MODAL ==================== -->
   <div
