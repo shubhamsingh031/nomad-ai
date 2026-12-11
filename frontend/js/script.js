@@ -7,7 +7,7 @@
 // --------------------------------------------------------------------------
 // 1. CONFIGURATION, APPLICATION STATE & STORAGE KEYS
 // --------------------------------------------------------------------------
-const API_BASE_URL = "http://127.0.0.1:8000/api";
+const API_BASE_URL = "https://nomad-ai-api.onrender.com/api";
 
 const STORAGE_KEYS = {
   THEME: "nomad_ai_theme",
