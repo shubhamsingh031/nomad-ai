@@ -3126,3 +3126,312 @@ function initWanderlustFeed() {
 
   renderPicks([]);
 })();
+
+// --------------------------------------------------------------------------
+// INTERACTIVE MAP STUDIO (NUMBERED PINS, ROUTE TOUR, TILE THEMES & PIN DROP)
+// --------------------------------------------------------------------------
+(function initInteractiveMapStudio() {
+  const mapSection = document.getElementById("map-section");
+  const oldCanvas = mapSection?.querySelector(".leaflet-map-canvas");
+  if (!mapSection || !oldCanvas || typeof L === "undefined") return;
+
+  const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  // Replace canvas with clean node so Leaflet attaches cleanly without duplicate container errors
+  const canvas = oldCanvas.cloneNode(false);
+  canvas.id = "nomad-map-studio-canvas";
+  oldCanvas.replaceWith(canvas);
+
+  // Build Map Studio Toolbar & Stop Cards Strip around canvas
+  const toolbar = document.createElement("div");
+  toolbar.className = "map-studio-toolbar";
+  toolbar.innerHTML = `
+    <div id="studio-day-filters" class="map-studio-days">
+      <button type="button" class="day-filter-btn is-active" data-sday="all">All Days</button>
+    </div>
+    <div class="map-studio-controls">
+      <select id="studio-tile-select" aria-label="Map style">
+        <option value="voyager">Voyager Street</option>
+        <option value="dark">Midnight Dark</option>
+        <option value="topo">Terrain / Topo</option>
+      </select>
+      <button type="button" id="studio-play-btn" class="btn btn-primary btn-sm">&#9654; Play Route</button>
+      <button type="button" id="studio-fit-btn" class="btn btn-secondary btn-sm">Fit Route</button>
+      <a id="studio-gmaps-link" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Google Maps &nearr;</a>
+    </div>
+  `;
+
+  const pinForm = document.createElement("form");
+  pinForm.className = "map-pin-search-row";
+  pinForm.innerHTML = `
+    <input type="text" id="studio-pin-input" placeholder="Drop a custom pin on map (e.g., Boudhanath Stupa, Cafe, Hotel)..." />
+    <button type="submit" id="studio-pin-btn" class="btn btn-secondary btn-sm">+ Drop Pin</button>
+  `;
+
+  const stopsStrip = document.createElement("div");
+  stopsStrip.id = "studio-stops-strip";
+  stopsStrip.className = "map-stops-strip";
+
+  canvas.parentNode.insertBefore(toolbar, canvas);
+  canvas.parentNode.insertBefore(pinForm, canvas);
+  canvas.parentNode.insertBefore(stopsStrip, canvas.nextSibling);
+
+  const tiles = {
+    voyager: L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+      attribution: "&copy; OpenStreetMap &copy; CARTO",
+      maxZoom: 19,
+    }),
+    dark: L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+      attribution: "&copy; OpenStreetMap &copy; CARTO",
+      maxZoom: 19,
+    }),
+    topo: L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap &copy; OpenTopoMap",
+      maxZoom: 17,
+    }),
+  };
+
+  const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+  let activeTileKey = isDark ? "dark" : "voyager";
+  document.getElementById("studio-tile-select").value = activeTileKey;
+
+  const map = L.map(canvas, { zoomControl: true }).setView([27.7172, 85.324], 6);
+  tiles[activeTileKey].addTo(map);
+
+  const routeLayer = L.layerGroup().addTo(map);
+  const customPinsLayer = L.layerGroup().addTo(map);
+
+  let latestMapData = null;
+  let activeDayFilter = "all";
+  let renderedMarkers = [];
+  let tourTimer = null;
+
+  const catColors = {
+    origin: "#334155",
+    destination: "#7c3aed",
+    activities: "#0d5c54",
+    food: "#d95d39",
+    transport: "#0284c7",
+    accommodation: "#d97706",
+  };
+
+  function makePinIcon(label, category) {
+    const bg = catColors[category] || "#0d5c54";
+    return L.divIcon({
+      className: "",
+      html: `<div class="nomad-pin-badge" style="background:${bg};">${esc(label)}</div>`,
+      iconSize: [28, 28],
+      iconAnchor: [14, 14],
+      popupAnchor: [0, -14],
+    });
+  }
+
+  function stopTour() {
+    if (tourTimer) {
+      clearInterval(tourTimer);
+      tourTimer = null;
+    }
+    const playBtn = document.getElementById("studio-play-btn");
+    if (playBtn) playBtn.innerHTML = "&#9654; Play Route";
+  }
+
+  function renderStudioMap(data) {
+    if (!data) return;
+    latestMapData = data;
+    stopTour();
+    routeLayer.clearLayers();
+    renderedMarkers = [];
+
+    const rawStops = Array.isArray(data.markers)
+      ? data.markers
+      : Array.isArray(data.stops)
+      ? data.stops
+      : Array.isArray(data.waypoints)
+      ? data.waypoints
+      : [];
+
+    // Populate Day Filter Pills
+    const daysSet = new Set(rawStops.map((s) => s.day).filter((d) => d !== undefined && d !== null && Number(d) > 0));
+    const dayFiltersEl = document.getElementById("studio-day-filters");
+    if (dayFiltersEl) {
+      const sortedDays = Array.from(daysSet).sort((a, b) => Number(a) - Number(b));
+      dayFiltersEl.innerHTML =
+        `<button type="button" class="day-filter-btn ${activeDayFilter === "all" ? "is-active" : ""}" data-sday="all">All Days (${rawStops.length})</button>` +
+        sortedDays
+          .map(
+            (d) =>
+              `<button type="button" class="day-filter-btn ${String(activeDayFilter) === String(d) ? "is-active" : ""}" data-sday="${d}">Day ${d}</button>`
+          )
+          .join("");
+    }
+
+    const filtered =
+      activeDayFilter === "all"
+        ? rawStops
+        : rawStops.filter((s) => String(s.day) === String(activeDayFilter) || s.type === "destination" || s.category === "destination");
+
+    const coords = [];
+    filtered.forEach((stop, idx) => {
+      const lat = Number(stop.lat ?? stop.latitude);
+      const lon = Number(stop.lon ?? stop.lng ?? stop.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+
+      const cat = String(stop.category || stop.type || "activities").toLowerCase();
+      const title = stop.title || stop.name || stop.label || `Stop ${idx + 1}`;
+      const dayText = stop.day ? `Day ${stop.day}` : "Hub";
+      const timeText = stop.time_slot || stop.time || "";
+      const costText = stop.cost ? ` · ${appState?.trip?.currency || ""} ${stop.cost}` : "";
+
+      const marker = L.marker([lat, lon], { icon: makePinIcon(idx + 1, cat) }).addTo(routeLayer);
+      marker.bindPopup(
+        `<strong>#${idx + 1} ${esc(title)}</strong><br/><small>${esc(dayText)} ${esc(timeText)}${esc(costText)}</small>`
+      );
+
+      coords.push([lat, lon]);
+      renderedMarkers.push({ marker, lat, lon, title, dayText, timeText, cat, idx });
+    });
+
+    if (coords.length > 1) {
+      L.polyline(coords, {
+        color: "#0d5c54",
+        weight: 4,
+        opacity: 0.85,
+        dashArray: "8, 6",
+      }).addTo(routeLayer);
+    }
+
+    if (coords.length > 0) {
+      map.fitBounds(L.latLngBounds(coords), { padding: [42, 42], maxZoom: 14 });
+    }
+
+    // Update Google Maps Directions URL
+    const gmapsLink = document.getElementById("studio-gmaps-link");
+    if (gmapsLink && coords.length > 0) {
+      const destCoord = coords[coords.length - 1];
+      const origCoord = coords[0];
+      gmapsLink.href =
+        coords.length > 1
+          ? `https://www.google.com/maps/dir/?api=1&origin=${origCoord[0]},${origCoord[1]}&destination=${destCoord[0]},${destCoord[1]}`
+          : `https://www.google.com/maps/search/?api=1&query=${destCoord[0]},${destCoord[1]}`;
+    }
+
+    // Render Clickable Stop Strip
+    stopsStrip.innerHTML = renderedMarkers
+      .map(
+        (m, i) => `
+        <button type="button" class="map-stop-chip" data-fly-idx="${i}">
+          <div class="map-stop-chip-top">
+            <span>#${i + 1} · ${esc(m.dayText)}</span>
+            <span>${esc(m.cat.toUpperCase())}</span>
+          </div>
+          <div class="map-stop-chip-title">${esc(m.title)}</div>
+        </button>
+      `
+      )
+      .join("");
+  }
+
+  // Intercept /api/trips/{id}/map responses automatically
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async function (...args) {
+    const response = await nativeFetch(...args);
+    try {
+      const reqUrl = typeof args[0] === "string" ? args[0] : args[0]?.url || "";
+      if (reqUrl.includes("/api/trips/") && reqUrl.includes("/map") && response.ok) {
+        response
+          .clone()
+          .json()
+          .then((data) => renderStudioMap(data))
+          .catch(() => {});
+      }
+    } catch {}
+    return response;
+  };
+
+  // Controls & Events
+  document.getElementById("studio-day-filters")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-sday]");
+    if (!btn) return;
+    activeDayFilter = btn.dataset.sday || "all";
+    if (latestMapData) renderStudioMap(latestMapData);
+  });
+
+  document.getElementById("studio-tile-select")?.addEventListener("change", (e) => {
+    const key = e.target.value;
+    if (!tiles[key]) return;
+    map.removeLayer(tiles[activeTileKey]);
+    activeTileKey = key;
+    tiles[activeTileKey].addTo(map);
+  });
+
+  document.getElementById("studio-fit-btn")?.addEventListener("click", () => {
+    stopTour();
+    if (renderedMarkers.length > 0) {
+      map.fitBounds(L.latLngBounds(renderedMarkers.map((m) => [m.lat, m.lon])), { padding: [42, 42], maxZoom: 14 });
+    }
+  });
+
+  document.getElementById("studio-play-btn")?.addEventListener("click", () => {
+    if (tourTimer) {
+      stopTour();
+      return;
+    }
+    if (!renderedMarkers.length) {
+      showToast("Generate or load a trip first to play its route.", "error");
+      return;
+    }
+    const playBtn = document.getElementById("studio-play-btn");
+    if (playBtn) playBtn.textContent = "Stop Tour";
+    let step = 0;
+
+    const visitStep = () => {
+      const item = renderedMarkers[step];
+      if (!item) return;
+      map.flyTo([item.lat, item.lon], 14, { duration: 1.1 });
+      item.marker.openPopup();
+      stopsStrip.querySelectorAll(".map-stop-chip").forEach((c, idx) => c.classList.toggle("is-active", idx === step));
+      step = (step + 1) % renderedMarkers.length;
+    };
+
+    visitStep();
+    tourTimer = setInterval(visitStep, 2600);
+  });
+
+  stopsStrip.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-fly-idx]");
+    if (!chip) return;
+    stopTour();
+    const item = renderedMarkers[Number(chip.dataset.flyIdx)];
+    if (!item) return;
+    map.flyTo([item.lat, item.lon], 15, { duration: 1.0 });
+    item.marker.openPopup();
+  });
+
+  pinForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = document.getElementById("studio-pin-input");
+    const btn = document.getElementById("studio-pin-btn");
+    const query = (input?.value || "").trim();
+    if (!query) return;
+
+    const destContext = appState?.trip?.destination ? `${query}, ${appState.trip.destination}` : query;
+    if (btn) { btn.disabled = true; btn.textContent = "Pinning..."; }
+    try {
+      const res = await apiRequest(`/map/geocode?q=${encodeURIComponent(destContext)}`, { method: "GET" });
+      const pin = L.marker([res.lat, res.lon], { icon: makePinIcon("★", "destination") }).addTo(customPinsLayer);
+      pin.bindPopup(`<strong>Custom Pin: ${esc(res.name)}</strong><br/><small>${esc(res.display_name)}</small>`).openPopup();
+      map.flyTo([res.lat, res.lon], 14, { duration: 1.0 });
+      if (input) input.value = "";
+      showToast(`Pinned ${res.name} on your map!`, "success");
+    } catch (err) {
+      showToast(err.message || "Place not found.", "error");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "+ Drop Pin"; }
+    }
+  });
+
+  // Load map immediately if a trip is already active
+  if (appState?.trip?.id) {
+    apiRequest(`/trips/${encodeURIComponent(appState.trip.id)}/map`, { method: "GET" }).catch(() => {});
+  }
+})();

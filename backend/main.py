@@ -818,3 +818,34 @@ def smart_match_destinations_endpoint(
         reference_place=payload.reference_place,
         avoid_destinations=avoid_places,
     )
+
+
+@app.get("/api/map/geocode", tags=["Map & Routing"])
+def geocode_place_endpoint(q: str) -> dict:
+    """Geocodes a custom landmark, hotel, or cafe query via OpenStreetMap Nominatim."""
+    import json as _json
+    import urllib.parse as _parse
+    import urllib.request as _req
+
+    cleaned = q.strip()
+    if len(cleaned) < 2:
+        raise HTTPException(status_code=400, detail="Enter at least 2 characters to search a place.")
+
+    url = f"https://nominatim.openstreetmap.org/search?format=json&limit=1&q={_parse.quote_plus(cleaned)}"
+    request = _req.Request(url, headers={"User-Agent": "NOMAD-AI-Travel-Studio/1.0"})
+    try:
+        with _req.urlopen(request, timeout=8) as resp:
+            items = _json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        items = []
+
+    if not items:
+        raise HTTPException(status_code=404, detail=f"Could not find coordinates for '{cleaned}'.")
+
+    top = items[0]
+    return {
+        "name": cleaned,
+        "display_name": top.get("display_name", cleaned),
+        "lat": float(top["lat"]),
+        "lon": float(top["lon"]),
+    }

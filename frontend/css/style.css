@@ -2382,3 +2382,103 @@ textarea:focus {
 .smart-score-pill { font-size: 0.74rem; font-weight: 800; padding: 0.22rem 0.62rem; border-radius: 999px; background: var(--brand-primary); color: #ffffff; }
 [data-theme="dark"] .smart-score-pill { color: #042f2e; }
 .smart-reasons-list { margin: 0.55rem 0 0.85rem 1.05rem; padding: 0; font-size: 0.82rem; color: var(--text-secondary); display: grid; gap: 0.28rem; }
+
+/* ==================== INTERACTIVE MAP STUDIO UPGRADE ==================== */
+.map-studio-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding: 0.75rem 0.9rem;
+  margin-bottom: 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+  border: 1px solid var(--border-color);
+}
+
+[data-theme="dark"] .map-studio-toolbar {
+  background: rgba(20, 38, 59, 0.62);
+}
+
+.map-studio-days,
+.map-studio-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  flex-wrap: wrap;
+}
+
+.map-studio-controls select {
+  width: auto;
+  padding: 0.34rem 0.65rem;
+  font-size: 0.8rem;
+}
+
+.map-pin-search-row {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.map-pin-search-row input {
+  flex: 1;
+  padding: 0.48rem 0.78rem;
+  font-size: 0.86rem;
+}
+
+.nomad-pin-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 0.76rem;
+  display: grid;
+  place-items: center;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.map-stops-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  gap: 0.65rem;
+  margin-top: 0.9rem;
+}
+
+.map-stop-chip {
+  text-align: left;
+  padding: 0.7rem 0.85rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-page);
+  border: 1px solid var(--border-color);
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+[data-theme="dark"] .map-stop-chip {
+  background: rgba(20, 38, 59, 0.55);
+}
+
+.map-stop-chip:hover,
+.map-stop-chip.is-active {
+  transform: translateY(-2px);
+  border-color: var(--brand-primary);
+}
+
+.map-stop-chip-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--brand-primary);
+  margin-bottom: 0.2rem;
+}
+
+.map-stop-chip-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
