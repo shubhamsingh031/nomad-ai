@@ -4274,3 +4274,79 @@ body[data-studio-view="toolkit"] #bookings-section {
   font-weight: 600;
   color: var(--brand-primary);
 }
+
+/* ==================== UPGRADE 3: INLINE ACTIVITY EDITOR & DAILY PACING ==================== */
+.pacing-pill {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 0.16rem 0.56rem;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+}
+
+.pacing-pill.is-relaxed {
+  background: rgba(16, 185, 129, 0.16);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+[data-theme="dark"] .pacing-pill.is-relaxed {
+  color: #6ee7b7;
+}
+
+.pacing-pill.is-balanced {
+  background: rgba(2, 132, 199, 0.14);
+  color: #0369a1;
+  border: 1px solid rgba(2, 132, 199, 0.32);
+}
+
+[data-theme="dark"] .pacing-pill.is-balanced {
+  color: #7dd3fc;
+}
+
+.pacing-pill.is-packed {
+  background: rgba(217, 119, 6, 0.18);
+  color: #b45309;
+  border: 1px solid rgba(217, 119, 6, 0.38);
+}
+
+[data-theme="dark"] .pacing-pill.is-packed {
+  color: #fcd34d;
+}
+
+.inline-act-editor {
+  width: 100%;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--border-color);
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1fr 0.8fr auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.inline-act-editor input,
+.inline-act-editor select {
+  min-height: 36px !important;
+  padding: 0.35rem 0.6rem !important;
+  font-size: 0.82rem !important;
+  border-radius: 8px !important;
+}
+
+.inline-act-editor-actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+@media (max-width: 768px) {
+  .inline-act-editor {
+    grid-template-columns: 1fr 1fr;
+  }
+  .inline-act-editor input[name="edit_title"] {
+    grid-column: span 2;
+  }
+  .inline-act-editor-actions {
+    grid-column: span 2;
+    justify-content: flex-end;
+  }
+}

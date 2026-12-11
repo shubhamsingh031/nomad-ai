@@ -1443,3 +1443,58 @@ def get_weather_forecast_endpoint(
 ) -> dict:
     """Returns 5-day live forecast, rain probability, and golden-hour windows."""
     return weather_service.get_destination_weather(destination=destination, days=days)
+
+
+# ---------------------------------------------------------------------------
+# UPGRADE 3: INLINE ACTIVITY UPDATE ENDPOINT
+# ---------------------------------------------------------------------------
+from typing import Optional as _ActOpt
+from pydantic import BaseModel as _ActBase, Field as _ActField
+
+
+class UpdateActivityRequest(_ActBase):
+    title: _ActOpt[str] = _ActField(default=None, min_length=1, max_length=150)
+    time_slot: _ActOpt[str] = _ActField(default=None, max_length=30)
+    category: _ActOpt[str] = _ActField(default=None, max_length=30)
+    cost: _ActOpt[float] = _ActField(default=None, ge=0)
+    day: _ActOpt[int] = _ActField(default=None, ge=1, le=60)
+
+
+UpdateActivityRequest.model_rebuild()
+
+
+@app.patch("/api/activities/{activity_id}", tags=["Activities"])
+def update_activity_inline_endpoint(
+    activity_id: str,
+    payload: UpdateActivityRequest,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Updates an existing itinerary activity's title, time slot, category, cost, or day."""
+    act = db.query(models.Activity).filter(models.Activity.id == activity_id).first()
+    if not act:
+        raise HTTPException(status_code=404, detail="Activity not found.")
+
+    if payload.title is not None:
+        act.title = payload.title.strip()[:150]
+    if payload.time_slot is not None:
+        act.time_slot = payload.time_slot.strip()[:30] or "Flexible"
+    if payload.category is not None:
+        clean_cat = payload.category.strip().lower()
+        if clean_cat in {"activities", "food", "transport", "accommodation"}:
+            act.category = clean_cat
+    if payload.cost is not None:
+        act.cost = round(float(payload.cost), 2)
+    if payload.day is not None:
+        act.day = int(payload.day)
+
+    db.commit()
+    db.refresh(act)
+    return {
+        "id": act.id,
+        "trip_id": act.trip_id,
+        "day": act.day,
+        "time_slot": act.time_slot,
+        "title": act.title,
+        "category": act.category,
+        "cost": act.cost,
+    }

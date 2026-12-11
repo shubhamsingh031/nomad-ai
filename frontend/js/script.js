@@ -5426,3 +5426,207 @@ function initWanderlustFeed() {
     });
   }
 })();
+
+// UPGRADE 3: INLINE ACTIVITY EDITOR & DAILY PACING INDICATOR
+(function initInlineEditorAndDailyPacing() {
+  if (window.__nomadUpgrade3Loaded) return;
+  window.__nomadUpgrade3Loaded = true;
+
+  const listEl = document.getElementById("itinerary-list");
+  if (!listEl) return;
+
+  const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  function getPacingMeta(stopCount) {
+    if (stopCount >= 5) return { label: `Packed Day (${stopCount} stops)`, cls: "is-packed" };
+    if (stopCount >= 3) return { label: `Balanced Pace (${stopCount} stops)`, cls: "is-balanced" };
+    return { label: `Relaxed Pace (${stopCount} stop${stopCount === 1 ? "" : "s"})`, cls: "is-relaxed" };
+  }
+
+  function applyPacingAndEditControls() {
+    const items = Array.from(listEl.querySelectorAll(".itinerary-item"));
+    if (!items.length) return;
+
+    // Count stops per day
+    const countsByDay = {};
+    items.forEach((li, idx) => {
+      const act = appState?.trip?.activities?.[idx];
+      const dayNum = Number(li.dataset.tlDay || act?.day || 1);
+      li.dataset.tlDay = String(dayNum);
+      if (act?.id && !li.dataset.activityId) {
+        li.dataset.activityId = act.id;
+      }
+      countsByDay[dayNum] = (countsByDay[dayNum] || 0) + 1;
+    });
+
+    // Attach Pacing Pill to each Day Header
+    listEl.querySelectorAll(".timeline-day-header").forEach((header) => {
+      const match = header.textContent.match(/DAY\s+(\d+)/i);
+      const dayNum = match ? Number(match[1]) : 1;
+      const meta = getPacingMeta(countsByDay[dayNum] || 1);
+
+      let pill = header.querySelector(".pacing-pill");
+      if (!pill) {
+        pill = document.createElement("span");
+        const subEl = header.querySelector(".timeline-day-subtotal");
+        if (subEl) header.insertBefore(pill, subEl);
+        else header.appendChild(pill);
+      }
+      pill.className = `pacing-pill ${meta.cls}`;
+      pill.textContent = meta.label;
+    });
+
+    // Ensure every timeline item has an Edit button
+    items.forEach((li) => {
+      const ctrl = li.querySelector(".timeline-item-controls");
+      if (ctrl && !ctrl.querySelector("[data-tl-edit]")) {
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "tl-move-btn";
+        editBtn.setAttribute("data-tl-edit", "1");
+        editBtn.title = "Edit activity inline";
+        editBtn.textContent = "Edit";
+        ctrl.prepend(editBtn);
+      }
+    });
+  }
+
+  function openInlineEditor(li) {
+    const existingForm = li.querySelector(".inline-act-editor");
+    if (existingForm) {
+      existingForm.remove();
+      return;
+    }
+
+    const items = Array.from(listEl.querySelectorAll(".itinerary-item"));
+    const idx = items.indexOf(li);
+    const actId = li.dataset.activityId;
+    const actObj =
+      (appState?.trip?.activities || []).find((a) => a.id === actId) ||
+      appState?.trip?.activities?.[idx] || {
+        id: actId,
+        day: Number(li.dataset.tlDay || 1),
+        title: li.querySelector("h4, .activity-title, strong")?.textContent?.trim() || "Planned Stop",
+        time_slot: "Flexible",
+        category: li.dataset.cat || "activities",
+        cost: 0,
+      };
+
+    const slots = ["Morning", "Afternoon", "Evening", "Flexible"];
+    const cats = [
+      { val: "activities", label: "Activities" },
+      { val: "food", label: "Food & Dining" },
+      { val: "transport", label: "Transport" },
+      { val: "accommodation", label: "Accommodation" },
+    ];
+
+    const form = document.createElement("form");
+    form.className = "inline-act-editor";
+    form.innerHTML = `
+      <input type="text" name="edit_title" value="${esc(actObj.title)}" placeholder="Activity title" required />
+      <select name="edit_slot" aria-label="Time slot">
+        ${slots.map((s) => `<option value="${s}" ${String(actObj.time_slot).toLowerCase() === s.toLowerCase() ? "selected" : ""}>${s}</option>`).join("")}
+      </select>
+      <select name="edit_cat" aria-label="Category">
+        ${cats.map((c) => `<option value="${c.val}" ${String(actObj.category).toLowerCase() === c.val ? "selected" : ""}>${c.label}</option>`).join("")}
+      </select>
+      <input type="number" name="edit_cost" min="0" step="any" value="${Number(actObj.cost || 0)}" placeholder="Cost" />
+      <div class="inline-act-editor-actions">
+        <button type="submit" class="btn btn-primary btn-sm">Save</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-cancel-inline-edit="1">Cancel</button>
+      </div>
+    `;
+
+    form.addEventListener("click", (ev) => ev.stopPropagation());
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+
+      const newTitle = form.elements.edit_title.value.trim();
+      const newSlot = form.elements.edit_slot.value;
+      const newCat = form.elements.edit_cat.value;
+      const newCost = Math.max(0, Number(form.elements.edit_cost.value || 0));
+      if (!newTitle) return;
+
+      const saveBtn = form.querySelector('button[type="submit"]');
+      if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "..."; }
+
+      try {
+        if (actObj.id) {
+          await apiRequest(`/activities/${encodeURIComponent(actObj.id)}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              title: newTitle,
+              time_slot: newSlot,
+              category: newCat,
+              cost: newCost,
+            }),
+          });
+        }
+
+        if (appState?.trip?.id && typeof loadTripIntoWorkspace === "function") {
+          await loadTripIntoWorkspace(appState.trip.id);
+        } else {
+          if (actObj) {
+            actObj.title = newTitle;
+            actObj.time_slot = newSlot;
+            actObj.category = newCat;
+            actObj.cost = newCost;
+          }
+          form.remove();
+        }
+
+        setTimeout(applyPacingAndEditControls, 140);
+        showToast("Activity updated!", "success");
+      } catch (err) {
+        showToast(err.message || "Could not update activity.", "error");
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = "Save"; }
+      }
+    });
+
+    li.appendChild(form);
+    form.elements.edit_title.focus();
+  }
+
+  listEl.addEventListener("click", (e) => {
+    const cancelBtn = e.target.closest("[data-cancel-inline-edit]");
+    if (cancelBtn) {
+      e.stopPropagation();
+      cancelBtn.closest(".inline-act-editor")?.remove();
+      return;
+    }
+
+    const editBtn = e.target.closest("[data-tl-edit]");
+    if (editBtn) {
+      e.stopPropagation();
+      const li = editBtn.closest(".itinerary-item");
+      if (li) openInlineEditor(li);
+      return;
+    }
+
+    if (e.target.closest("[data-tl-move]")) {
+      setTimeout(applyPacingAndEditControls, 120);
+    }
+  });
+
+  listEl.addEventListener("change", (e) => {
+    if (e.target.closest(".tl-day-select")) {
+      setTimeout(applyPacingAndEditControls, 120);
+    }
+  });
+
+  // Refresh badges & Edit buttons safely after trip/activity API calls
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async function (...args) {
+    const res = await origFetch(...args);
+    try {
+      const url = typeof args[0] === "string" ? args[0] : args[0]?.url || "";
+      if (res.ok && (url.includes("/api/trips") || url.includes("/api/activities"))) {
+        setTimeout(applyPacingAndEditControls, 180);
+      }
+    } catch {}
+    return res;
+  };
+
+  setTimeout(applyPacingAndEditControls, 220);
+})();
