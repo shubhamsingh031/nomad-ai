@@ -3916,6 +3916,7 @@ function initWanderlustFeed() {
   const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   let isEnhancing = false;
   let draggedEl = null;
+  let timelineObserver = null;
 
   function parseDayFromItem(li, idx) {
     if (li.dataset.tlDay) return Number(li.dataset.tlDay);
@@ -3938,6 +3939,7 @@ function initWanderlustFeed() {
   function decorateTimeline() {
     if (isEnhancing) return;
     isEnhancing = true;
+    if (timelineObserver) timelineObserver.disconnect();
     try {
       // Remove previously injected headers/connectors before re-evaluating
       listEl.querySelectorAll(".timeline-day-header, .timeline-connector-note").forEach((n) => n.remove());
@@ -4011,6 +4013,7 @@ function initWanderlustFeed() {
       });
     } finally {
       isEnhancing = false;
+      if (timelineObserver) timelineObserver.observe(listEl, { childList: true });
     }
   }
 
@@ -4139,9 +4142,9 @@ function initWanderlustFeed() {
     persistTimelineOrder();
   });
 
-  // Observe itinerary updates automatically
-  decorateTimeline();
-  new MutationObserver(() => {
+  // Observe itinerary updates safely without self-triggering loops
+  timelineObserver = new MutationObserver(() => {
     if (!isEnhancing) decorateTimeline();
-  }).observe(listEl, { childList: true });
+  });
+  decorateTimeline();
 })();
