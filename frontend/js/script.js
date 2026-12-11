@@ -4511,3 +4511,304 @@ function initWanderlustFeed() {
 
   syncNetworkBanner();
 })();
+
+// --------------------------------------------------------------------------
+// PART 6: QUICK-COMMAND PALETTE (CTRL+K) & CUSTOM TRIP COVER STUDIO
+// --------------------------------------------------------------------------
+(function initCommandPaletteAndCoverStudio() {
+  const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  // =========================================================================
+  // A. SPOTLIGHT COMMAND PALETTE (CTRL+K / CMD+K)
+  // =========================================================================
+  const modal = document.getElementById("command-palette-modal");
+  const input = document.getElementById("cmd-palette-input");
+  const resultsEl = document.getElementById("cmd-palette-results");
+  const openBtn = document.getElementById("open-cmd-palette-btn");
+  const closeBtn = document.getElementById("close-cmd-palette-btn");
+
+  let dynamicItems = [];
+  let filteredItems = [];
+  let selectedIdx = 0;
+
+  const baseCommands = [
+    { title: "Trip Architect & Generator", sub: "Create or customize an AI travel itinerary", tag: "Section", run: () => document.getElementById("planner")?.scrollIntoView({ behavior: "smooth" }) },
+    { title: "Explore Live Escapes", sub: "Browse curated destinations by travel mood", tag: "Section", run: () => document.getElementById("wanderlust-section")?.scrollIntoView({ behavior: "smooth" }) },
+    { title: "Smart Destination Matchmaker", sub: "Season & history-aware destination scoring", tag: "Section", run: () => document.getElementById("smart-match-section")?.scrollIntoView({ behavior: "smooth" }) },
+    { title: "Bookings & Digital E-Ticket Wallet", sub: "Search flights, trains, hotels & view PNRs", tag: "Section", run: () => document.getElementById("booking-section")?.scrollIntoView({ behavior: "smooth" }) },
+    { title: "Budget Burn-Rate & Live FX Converter", sub: "Check category donut chart & currency rates", tag: "Section", run: () => document.getElementById("finance-command-section")?.scrollIntoView({ behavior: "smooth" }) },
+    { title: "Visa, Entry & Health Advisory", sub: "Check passport entry rules & border documents", tag: "Section", run: () => document.getElementById("visa-advisory-section")?.scrollIntoView({ behavior: "smooth" }) },
+    { title: "Interactive Route Map Studio", sub: "View numbered pins, play route tour & drop pins", tag: "Section", run: () => document.getElementById("map-section")?.scrollIntoView({ behavior: "smooth" }) },
+    { title: "Travel Companion Toolkit", sub: "Packing checklist, talking phrasebook & group split", tag: "Section", run: () => document.getElementById("companion-hub-section")?.scrollIntoView({ behavior: "smooth" }) },
+    { title: "Open AI Trip Copilot", sub: "Reshape your active schedule with natural language", tag: "Action", run: () => { const d = document.getElementById("copilot-drawer"); if (d) d.hidden = false; } },
+    { title: "Share Active Trip Link", sub: "Generate a read-only public URL or WhatsApp link", tag: "Action", run: () => document.getElementById("open-share-trip-btn")?.click() },
+    { title: "Customize Trip Cover Banner", sub: "Change the editorial cover photo for your active trip", tag: "Action", run: () => { document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth" }); const p = document.getElementById("cover-picker-drawer"); if (p) p.hidden = false; } },
+    { title: "Toggle Dark / Light Theme", sub: "Switch between Obsidian Dark and Daylight Editorial", tag: "Action", run: () => document.getElementById("theme-toggle")?.click() },
+    { title: "Open My Saved Trips Library", sub: "Load or delete trips stored in PostgreSQL", tag: "Action", run: () => document.getElementById("open-saved-trips-btn")?.click() },
+    { title: "Print Travel Dossier / PDF", sub: "Export clean print-ready itinerary & vouchers", tag: "Action", run: () => window.print() },
+  ];
+
+  async function refreshDynamicCommands() {
+    const extra = [];
+    if (appState?.trip?.destination) {
+      extra.push({
+        title: `Active Trip: ${appState.trip.destination}`,
+        sub: `${appState.trip.duration} days · ${appState.trip.currency} ${Number(appState.trip.budget || 0).toLocaleString()}`,
+        tag: "Active",
+        run: () => document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth" }),
+      });
+    }
+    try {
+      const [tripsRes, bookRes] = await Promise.all([
+        apiRequest("/trips", { method: "GET" }).catch(() => ({ trips: [] })),
+        apiRequest("/bookings", { method: "GET" }).catch(() => ({ bookings: [] })),
+      ]);
+      (tripsRes.trips || []).slice(0, 8).forEach((t) => {
+        extra.push({
+          title: `Load Trip: ${t.destination}`,
+          sub: `${t.duration} days · Starts ${t.start_date}`,
+          tag: "Saved Trip",
+          run: async () => {
+            if (typeof loadTripIntoWorkspace === "function") await loadTripIntoWorkspace(t.id);
+            document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth" });
+          },
+        });
+      });
+      (bookRes.bookings || []).slice(0, 8).forEach((b) => {
+        extra.push({
+          title: `Ticket ${b.pnr_code}: ${b.title}`,
+          sub: `${b.provider} · ${b.travel_date}`,
+          tag: "E-Ticket",
+          run: () => document.getElementById("booking-section")?.scrollIntoView({ behavior: "smooth" }),
+        });
+      });
+    } catch {}
+    dynamicItems = [...extra, ...baseCommands];
+  }
+
+  function renderPaletteList(queryText = "") {
+    if (!resultsEl) return;
+    const q = queryText.trim().toLowerCase();
+    const pool = dynamicItems.length ? dynamicItems : baseCommands;
+    filteredItems = q
+      ? pool.filter((item) => item.title.toLowerCase().includes(q) || item.sub.toLowerCase().includes(q) || item.tag.toLowerCase().includes(q))
+      : pool;
+
+    selectedIdx = 0;
+    if (!filteredItems.length) {
+      resultsEl.innerHTML = `<div class="empty-state"><p>No matching commands, trips, or tickets for "${esc(queryText)}".</p></div>`;
+      return;
+    }
+
+    resultsEl.innerHTML = filteredItems
+      .map(
+        (item, idx) => `
+        <button type="button" class="cmd-item ${idx === 0 ? "is-selected" : ""}" data-cmd-idx="${idx}" role="option">
+          <div>
+            <div class="cmd-item-title">${esc(item.title)}</div>
+            <div class="cmd-item-sub">${esc(item.sub)}</div>
+          </div>
+          <span class="cmd-item-tag">${esc(item.tag)}</span>
+        </button>`
+      )
+      .join("");
+  }
+
+  function highlightCmdIndex(newIdx) {
+    if (!filteredItems.length || !resultsEl) return;
+    selectedIdx = (newIdx + filteredItems.length) % filteredItems.length;
+    const nodes = resultsEl.querySelectorAll(".cmd-item");
+    nodes.forEach((n, i) => n.classList.toggle("is-selected", i === selectedIdx));
+    nodes[selectedIdx]?.scrollIntoView({ block: "nearest" });
+  }
+
+  function executeCmdIndex(idx) {
+    const item = filteredItems[idx];
+    if (!item) return;
+    closePalette();
+    item.run();
+  }
+
+  async function openPalette() {
+    if (!modal) return;
+    modal.hidden = false;
+    if (input) {
+      input.value = "";
+      input.focus();
+    }
+    renderPaletteList("");
+    await refreshDynamicCommands();
+    renderPaletteList(input?.value || "");
+  }
+
+  function closePalette() {
+    if (modal) modal.hidden = true;
+  }
+
+  openBtn?.addEventListener("click", openPalette);
+  closeBtn?.addEventListener("click", closePalette);
+  modal?.addEventListener("click", (e) => { if (e.target === modal) closePalette(); });
+
+  input?.addEventListener("input", () => renderPaletteList(input.value));
+  input?.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); highlightCmdIndex(selectedIdx + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); highlightCmdIndex(selectedIdx - 1); }
+    else if (e.key === "Enter") { e.preventDefault(); executeCmdIndex(selectedIdx); }
+    else if (e.key === "Escape") { e.preventDefault(); closePalette(); }
+  });
+
+  resultsEl?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-cmd-idx]");
+    if (btn) executeCmdIndex(Number(btn.dataset.cmdIdx));
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      if (modal && !modal.hidden) closePalette();
+      else openPalette();
+    }
+  });
+
+  // =========================================================================
+  // B. CUSTOM TRIP COVER STUDIO
+  // =========================================================================
+  const COVER_STORAGE_KEY = "nomad_trip_covers_v1";
+  const COVER_PRESETS = [
+    { id: "himalayas", label: "Himalayan Peaks", url: "https://commons.wikimedia.org/wiki/Special:FilePath/Mount_Everest_as_seen_from_Drukair2_PLW_edit.jpg?width=1400" },
+    { id: "kyoto", label: "Kyoto Torii", url: "https://commons.wikimedia.org/wiki/Special:FilePath/Fushimi_Inari_Taisha_shrine_in_Kyoto,_Japan.jpg?width=1400" },
+    { id: "amalfi", label: "Amalfi Coast", url: "https://commons.wikimedia.org/wiki/Special:FilePath/Positano_panorama.jpg?width=1400" },
+    { id: "alps", label: "Swiss Alps", url: "https://commons.wikimedia.org/wiki/Special:FilePath/Matterhorn_from_Domh%C3%BCtte_-_2.jpg?width=1400" },
+    { id: "desert", label: "Desert Dunes", url: "https://commons.wikimedia.org/wiki/Special:FilePath/Erg_Chebbi_Morocco.jpg?width=1400" },
+    { id: "lagoon", label: "Island Lagoon", url: "https://commons.wikimedia.org/wiki/Special:FilePath/Bora_Bora_from_air.jpg?width=1400" },
+    { id: "aurora", label: "Midnight Aurora", url: "https://commons.wikimedia.org/wiki/Special:FilePath/Polarlicht_2.jpg?width=1400" },
+    { id: "paris", label: "Paris Twilight", url: "https://commons.wikimedia.org/wiki/Special:FilePath/Tour_Eiffel_Wikimedia_Commons_(cropped).jpg?width=1400" },
+  ];
+
+  function getSavedCovers() {
+    try { return JSON.parse(localStorage.getItem(COVER_STORAGE_KEY) || "{}"); }
+    catch { return {}; }
+  }
+
+  function saveCoverForKey(key, url) {
+    const all = getSavedCovers();
+    all[key] = url;
+    localStorage.setItem(COVER_STORAGE_KEY, JSON.stringify(all));
+  }
+
+  const workspaceContainer = document.querySelector("#workspace .container");
+  if (workspaceContainer && !document.getElementById("workspace-cover-banner")) {
+    const banner = document.createElement("div");
+    banner.id = "workspace-cover-banner";
+    banner.className = "workspace-cover-banner";
+    banner.innerHTML = `
+      <img id="workspace-cover-img" src="${COVER_PRESETS[0].url}" alt="Trip editorial cover" />
+      <div class="workspace-cover-scrim">
+        <div class="workspace-cover-top">
+          <span class="status-badge is-active" style="background:rgba(7,11,20,0.65);color:#5eead4;border:1px solid rgba(94,234,212,0.35);">Editorial Edition</span>
+          <button type="button" id="toggle-cover-picker-btn" class="btn btn-secondary btn-sm">Customize Cover</button>
+        </div>
+        <div class="workspace-cover-caption">
+          <span id="workspace-cover-eyebrow">Active Journey Dossier</span>
+          <h3 id="workspace-cover-title">Your Custom Travel Workspace</h3>
+        </div>
+      </div>
+    `;
+
+    const picker = document.createElement("div");
+    picker.id = "cover-picker-drawer";
+    picker.className = "cover-picker-drawer";
+    picker.hidden = true;
+    picker.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+        <strong style="font-size:0.86rem;">Choose Editorial Cover Backdrop</strong>
+        <button type="button" id="close-cover-picker-btn" class="btn btn-ghost btn-sm">Done</button>
+      </div>
+      <div class="cover-presets-grid" id="cover-presets-grid">
+        ${COVER_PRESETS.map((p) => `
+          <button type="button" class="cover-preset-btn" data-cover-url="${esc(p.url)}" title="${esc(p.label)}">
+            <img src="${esc(p.url)}" alt="${esc(p.label)}" loading="lazy" />
+            <span>${esc(p.label)}</span>
+          </button>`).join("")}
+      </div>
+      <form id="custom-cover-url-form" style="display:flex;gap:0.45rem;margin-top:0.45rem;">
+        <input type="url" id="custom-cover-url-input" placeholder="Or paste any custom cover image URL (https://...)" style="flex:1;font-size:0.82rem;" />
+        <button type="submit" class="btn btn-primary btn-sm">Apply URL</button>
+      </form>
+    `;
+
+    workspaceContainer.prepend(picker);
+    workspaceContainer.prepend(banner);
+
+    function syncWorkspaceCover() {
+      const trip = appState?.trip;
+      const key = trip?.id || trip?.destination || "default";
+      const saved = getSavedCovers();
+      const destLow = (trip?.destination || "").toLowerCase();
+
+      let chosenUrl = saved[key];
+      if (!chosenUrl) {
+        if (destLow.includes("japan") || destLow.includes("kyoto") || destLow.includes("tokyo")) chosenUrl = COVER_PRESETS[1].url;
+        else if (destLow.includes("italy") || destLow.includes("amalfi") || destLow.includes("rome")) chosenUrl = COVER_PRESETS[2].url;
+        else if (destLow.includes("swiss") || destLow.includes("zermatt") || destLow.includes("alps")) chosenUrl = COVER_PRESETS[3].url;
+        else if (destLow.includes("paris") || destLow.includes("france")) chosenUrl = COVER_PRESETS[7].url;
+        else chosenUrl = COVER_PRESETS[0].url;
+      }
+
+      const imgEl = document.getElementById("workspace-cover-img");
+      if (imgEl) imgEl.src = chosenUrl;
+
+      const titleEl = document.getElementById("workspace-cover-title");
+      const eyeEl = document.getElementById("workspace-cover-eyebrow");
+      if (trip?.destination) {
+        if (eyeEl) eyeEl.textContent = `${trip.duration}-Day ${trip.travelStyle || "Curated"} Journey`;
+        if (titleEl) titleEl.textContent = trip.destination;
+      }
+
+      picker.querySelectorAll(".cover-preset-btn").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.dataset.coverUrl === chosenUrl);
+      });
+    }
+
+    document.getElementById("toggle-cover-picker-btn")?.addEventListener("click", () => {
+      picker.hidden = !picker.hidden;
+    });
+    document.getElementById("close-cover-picker-btn")?.addEventListener("click", () => {
+      picker.hidden = true;
+    });
+
+    picker.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-cover-url]");
+      if (!btn) return;
+      const key = appState?.trip?.id || appState?.trip?.destination || "default";
+      saveCoverForKey(key, btn.dataset.coverUrl);
+      syncWorkspaceCover();
+      showToast("Trip cover backdrop updated!", "success");
+    });
+
+    document.getElementById("custom-cover-url-form")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const urlVal = (document.getElementById("custom-cover-url-input")?.value || "").trim();
+      if (!urlVal) return;
+      const key = appState?.trip?.id || appState?.trip?.destination || "default";
+      saveCoverForKey(key, urlVal);
+      syncWorkspaceCover();
+      showToast("Custom trip cover applied!", "success");
+    });
+
+    // Update cover automatically when trip API calls complete
+    const origFetch = window.fetch.bind(window);
+    window.fetch = async function (...args) {
+      const res = await origFetch(...args);
+      try {
+        const u = typeof args[0] === "string" ? args[0] : args[0]?.url || "";
+        if (res.ok && u.includes("/api/trips")) {
+          setTimeout(syncWorkspaceCover, 150);
+        }
+      } catch {}
+      return res;
+    };
+
+    syncWorkspaceCover();
+  }
+})();
