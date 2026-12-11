@@ -3151,7 +3151,8 @@ function initWanderlustFeed() {
     </div>
     <div class="map-studio-controls">
       <select id="studio-tile-select" aria-label="Map style">
-        <option value="voyager">Voyager Street</option>
+        <option value="voyager">Street Map</option>
+        <option value="satellite">Satellite View</option>
         <option value="dark">Midnight Dark</option>
         <option value="topo">Terrain / Topo</option>
       </select>
@@ -3177,13 +3178,18 @@ function initWanderlustFeed() {
   canvas.parentNode.insertBefore(stopsStrip, canvas.nextSibling);
 
   const tiles = {
-    voyager: L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
+    voyager: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors",
       maxZoom: 19,
     }),
-    dark: L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
+    dark: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors",
       maxZoom: 19,
+      className: "nomad-dark-map-tiles",
+    }),
+    satellite: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+      attribution: "Tiles &copy; Esri",
+      maxZoom: 18,
     }),
     topo: L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
       attribution: "&copy; OpenStreetMap &copy; OpenTopoMap",

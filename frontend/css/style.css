@@ -2493,3 +2493,12 @@ textarea:focus {
   border-radius: var(--radius-md);
   z-index: 1;
 }
+
+/* Free Midnight Dark tile styling & hide legacy duplicate marker list */
+.nomad-dark-map-tiles {
+  filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+}
+
+#map-markers-list {
+  display: none !important;
+}
