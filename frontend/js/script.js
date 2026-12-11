@@ -4812,3 +4812,191 @@ function initWanderlustFeed() {
     syncWorkspaceCover();
   }
 })();
+
+// PHASE 19: DYNAMIC ANTI-REPEAT RECOMMENDATIONS & ZERO-BROKEN-IMAGE SHIELD
+(function initAdvancedRecommendationsAndImageShield() {
+  if (window.__nomadRecV2Loaded) return;
+  window.__nomadRecV2Loaded = true;
+
+  const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const SAFE_FALLBACK_PHOTOS = [
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f6/Mount_Everest_as_seen_from_Drukair2_PLW_edit.jpg/960px-Mount_Everest_as_seen_from_Drukair2_PLW_edit.jpg",
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/1/12/Phewa_lake%2C_Pokhara.jpg/960px-Phewa_lake%2C_Pokhara.jpg",
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/4/42/Fushimi_Inari_Taisha_shrine_in_Kyoto%2C_Japan.jpg/960px-Fushimi_Inari_Taisha_shrine_in_Kyoto%2C_Japan.jpg",
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/6/60/Matterhorn_from_Domh%C3%BCtte_-_2.jpg/960px-Matterhorn_from_Domh%C3%BCtte_-_2.jpg",
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e7/Positano_panorama.jpg/960px-Positano_panorama.jpg",
+  ];
+  const INLINE_SVG_ARTWORK = "data:image/svg+xml;utf8," + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450"><defs><linearGradient id="s" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0f766e"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs><rect width="800" height="450" fill="url(#s)"/><circle cx="620" cy="115" r="46" fill="#f59e0b" opacity="0.85"/><polygon points="0,450 230,190 450,450" fill="#1e293b"/><polygon points="270,450 520,160 800,450" fill="#0f172a"/></svg>`
+  );
+
+  window.addEventListener("error", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLImageElement)) return;
+    const attempt = Number(target.dataset.imgRetry || 0);
+    if (attempt < SAFE_FALLBACK_PHOTOS.length) {
+      target.dataset.imgRetry = String(attempt + 1);
+      const nextUrl = SAFE_FALLBACK_PHOTOS[attempt % SAFE_FALLBACK_PHOTOS.length];
+      if (target.src !== nextUrl) { target.src = nextUrl; return; }
+    }
+    if (target.src !== INLINE_SVG_ARTWORK) target.src = INLINE_SVG_ARTWORK;
+  }, true);
+
+  const heroImg = document.querySelector(".hero-cinema-bg img");
+  if (heroImg && heroImg.src.includes("Special:FilePath")) heroImg.src = SAFE_FALLBACK_PHOTOS[0];
+
+  const SEEN_KEY = "nomad_seen_destinations_v2";
+  const getSeenList = () => { try { const a = JSON.parse(localStorage.getItem(SEEN_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
+  const recordSeen = (items) => {
+    const merged = Array.from(new Set([...(items || []).map((i) => i.destination).filter(Boolean), ...getSeenList()])).slice(0, 20);
+    localStorage.setItem(SEEN_KEY, JSON.stringify(merged));
+  };
+  const makeSeed = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  function buildCard(item, idx) {
+    const dest = item.destination || "Kyoto, Japan";
+    const imgUrl = item.image_url || SAFE_FALLBACK_PHOTOS[idx % SAFE_FALLBACK_PHOTOS.length];
+    const highlights = Array.isArray(item.highlights) ? item.highlights.slice(0, 3) : [];
+    return `
+      <article class="rec-card-v2">
+        <div class="rec-card-media">
+          <img src="${esc(imgUrl)}" alt="${esc(dest)}" loading="lazy" />
+          <div class="rec-card-scrim">
+            <div class="rec-badges-top">
+              <span class="rec-match-pill">${Number(item.match_score || 95)}% Match</span>
+              <span class="rec-season-pill">${esc(item.best_season || "Year-Round")}</span>
+            </div>
+            <div class="rec-media-title">
+              <small>${esc(item.vibe || item.mood || "Curated Escape")}</small>
+              <h3>${esc(dest)}</h3>
+            </div>
+          </div>
+        </div>
+        <div class="rec-card-body">
+          <p class="rec-reason-text">${esc(item.reason || "")}</p>
+          ${highlights.length ? `<ul class="rec-highlights-list">${highlights.map((h) => `<li>${esc(h)}</li>`).join("")}</ul>` : ""}
+          <div class="rec-card-footer">
+            <span class="rec-cost-tag">~$${Number(item.est_daily_usd || 110)}/day</span>
+            <div class="rec-card-actions">
+              <button type="button" class="btn btn-primary btn-sm" data-plan-rec="${esc(dest)}">Plan Trip</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-like-rec="${esc(dest)}">More Like This</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-swap-rec="${esc(dest)}">Swap</button>
+            </div>
+          </div>
+        </div>
+      </article>`;
+  }
+
+  const wanderGrid = document.getElementById("wanderlust-grid");
+  let currentMood = "all";
+
+  async function loadFreshExplore({ mood = currentMood, like = "", reset = false } = {}) {
+    if (!wanderGrid) return;
+    currentMood = mood;
+    if (reset) localStorage.removeItem(SEEN_KEY);
+
+    if (!document.getElementById("rec-fresh-bar")) {
+      const bar = document.createElement("div");
+      bar.id = "rec-fresh-bar";
+      bar.className = "rec-fresh-bar";
+      bar.innerHTML = `<span id="rec-fresh-meta" class="rec-fresh-meta">Loading fresh destinations...</span><div style="display:flex;gap:0.45rem;flex-wrap:wrap;"><button type="button" id="shuffle-fresh-recs-btn" class="btn btn-primary btn-sm">&#8635; Shuffle Fresh Picks</button><button type="button" id="reset-seen-recs-btn" class="btn btn-ghost btn-sm">Reset History</button></div>`;
+      wanderGrid.parentNode.insertBefore(bar, wanderGrid);
+    }
+
+    const meta = document.getElementById("rec-fresh-meta");
+    if (meta) meta.textContent = like ? `Finding destinations similar to ${like}...` : "Curating brand-new destinations...";
+    wanderGrid.innerHTML = Array.from({ length: 6 }, () => `<div class="postcard-skeleton" style="height:340px;"></div>`).join("");
+
+    try {
+      const qs = new URLSearchParams({ mood, exclude: getSeenList().join(","), like, seed: makeSeed(), limit: "6" });
+      const data = await apiRequest(`/recommendations/fresh?${qs.toString()}`, { method: "GET" });
+      const items = data.recommendations || [];
+      recordSeen(items);
+      wanderGrid.innerHTML = items.map((it, i) => buildCard(it, i)).join("");
+      if (meta) meta.textContent = like ? `Showing ${items.length} escapes inspired by ${like}` : `Showing ${items.length} fresh picks (${getSeenList().length} recent places rotated)`;
+    } catch (err) {
+      if (meta) meta.textContent = err.message || "Could not load recommendations.";
+    }
+  }
+
+  const smartGrid = document.getElementById("smart-match-grid");
+  async function runSmartMatch() {
+    if (!smartGrid) return;
+    smartGrid.innerHTML = Array.from({ length: 3 }, () => `<div class="postcard-skeleton" style="height:330px;"></div>`).join("");
+    try {
+      const data = await apiRequest("/recommendations/smart-match", {
+        method: "POST",
+        body: JSON.stringify({
+          mood: "all",
+          budget: Number(document.getElementById("smart-budget-input")?.value || appState?.trip?.budget || 1500),
+          currency: document.getElementById("smart-currency-select")?.value || appState?.trip?.currency || "USD",
+          travel_style: document.getElementById("smart-style-select")?.value || appState?.trip?.travel_style || "balanced",
+          history: appState?.trip?.destination ? [appState.trip.destination] : [],
+          exclude: getSeenList(),
+          seed: makeSeed(),
+          limit: 6,
+        }),
+      });
+      const items = data.recommendations || [];
+      recordSeen(items);
+      smartGrid.innerHTML = items.map((it, i) => buildCard(it, i)).join("");
+    } catch {}
+  }
+
+  document.getElementById("wanderlust-section")?.addEventListener("click", (e) => {
+    const moodBtn = e.target.closest("[data-mood]");
+    if (moodBtn) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      document.querySelectorAll("#wanderlust-section [data-mood]").forEach((b) => b.classList.remove("is-active"));
+      moodBtn.classList.add("is-active");
+      loadFreshExplore({ mood: moodBtn.dataset.mood || "all" });
+      return;
+    }
+    if (e.target.closest("#shuffle-fresh-recs-btn")) loadFreshExplore({ mood: currentMood });
+    if (e.target.closest("#reset-seen-recs-btn")) {
+      loadFreshExplore({ mood: currentMood, reset: true });
+      showToast("Recommendation history reset!", "info");
+    }
+  }, true);
+
+  document.addEventListener("click", async (e) => {
+    const planBtn = e.target.closest("[data-plan-rec]");
+    if (planBtn) {
+      const dest = planBtn.dataset.planRec;
+      const destInput = document.getElementById("destination-input") || document.querySelector('input[name="destination"]');
+      if (destInput) { destInput.value = dest; destInput.dispatchEvent(new Event("input", { bubbles: true })); }
+      document.getElementById("planner")?.scrollIntoView({ behavior: "smooth" });
+      showToast(`Selected ${dest} — click Generate Trip!`, "success");
+      return;
+    }
+    const likeBtn = e.target.closest("[data-like-rec]");
+    if (likeBtn) {
+      loadFreshExplore({ mood: "all", like: likeBtn.dataset.likeRec });
+      document.getElementById("wanderlust-section")?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    const swapBtn = e.target.closest("[data-swap-rec]");
+    if (swapBtn) {
+      const card = swapBtn.closest(".rec-card-v2");
+      if (!card) return;
+      swapBtn.disabled = true;
+      swapBtn.textContent = "...";
+      try {
+        const qs = new URLSearchParams({ mood: currentMood, exclude: Array.from(new Set([swapBtn.dataset.swapRec, ...getSeenList()])).join(","), seed: makeSeed(), limit: "1" });
+        const data = await apiRequest(`/recommendations/fresh?${qs.toString()}`, { method: "GET" });
+        const next = data.recommendations?.[0];
+        if (next) { recordSeen([next]); card.outerHTML = buildCard(next, Math.floor(Math.random() * 5)); }
+      } catch { swapBtn.disabled = false; swapBtn.textContent = "Swap"; }
+    }
+  });
+
+  document.getElementById("run-smart-match-btn")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    runSmartMatch();
+  }, true);
+
+  loadFreshExplore({ mood: "all" });
+  runSmartMatch();
+})();

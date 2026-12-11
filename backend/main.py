@@ -1360,3 +1360,71 @@ def get_visa_advisory_endpoint(
         days=days,
         purpose=purpose,
     )
+
+
+import smart_recommend_service
+from typing import Optional as _RecOptional
+from pydantic import BaseModel as _RecBase, Field as _RecField
+
+
+class SmartMatchBody(_RecBase):
+    mood: str = _RecField(default="all", max_length=40)
+    budget: _RecOptional[float] = _RecField(default=None)
+    currency: str = _RecField(default="USD", max_length=10)
+    travel_style: str = _RecField(default="balanced", max_length=40)
+    history: list[str] = _RecField(default_factory=list)
+    exclude: list[str] = _RecField(default_factory=list)
+    like_destination: _RecOptional[str] = _RecField(default=None, max_length=120)
+    seed: _RecOptional[str] = _RecField(default=None, max_length=64)
+    limit: int = _RecField(default=6, ge=1, le=12)
+
+
+SmartMatchBody.model_rebuild()
+
+
+@app.get("/api/recommendations/fresh", tags=["Recommendations"])
+def get_fresh_recommendations_endpoint(
+    mood: str = "all",
+    exclude: str = "",
+    like: str = "",
+    seed: str = "",
+    limit: int = 6,
+) -> dict:
+    excluded_list = [x.strip() for x in exclude.split(",") if x.strip()]
+    return smart_recommend_service.get_dynamic_recommendations(
+        mood=mood,
+        exclude_destinations=excluded_list,
+        like_destination=like.strip() or None,
+        seed=seed.strip() or None,
+        limit=max(1, min(12, limit)),
+    )
+
+
+@app.post("/api/recommendations/smart-match", tags=["Recommendations"])
+def post_smart_match_endpoint(
+    payload: SmartMatchBody,
+    db: Session = Depends(get_db),
+    current_user: _RecOptional[User] = Depends(get_optional_user),
+) -> dict:
+    db_history: list[str] = list(payload.history)
+    try:
+        query = db.query(models.Trip)
+        if current_user:
+            query = query.filter(models.Trip.user_id == current_user.id)
+        for t in query.order_by(models.Trip.created_at.desc()).limit(6).all():
+            if t.destination and t.destination not in db_history:
+                db_history.append(t.destination)
+    except Exception:
+        pass
+
+    return smart_recommend_service.get_dynamic_recommendations(
+        mood=payload.mood,
+        budget=payload.budget,
+        currency=payload.currency,
+        travel_style=payload.travel_style,
+        history_destinations=db_history,
+        exclude_destinations=payload.exclude,
+        like_destination=payload.like_destination,
+        seed=payload.seed,
+        limit=payload.limit,
+    )

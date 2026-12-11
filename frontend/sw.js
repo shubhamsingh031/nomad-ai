@@ -1,4 +1,4 @@
-const SHELL_CACHE = "nomad-ai-shell-v1";
+﻿const SHELL_CACHE = "nomad-ai-shell-v1";
 const DATA_CACHE = "nomad-ai-data-v1";
 
 const SHELL_ASSETS = [
@@ -37,7 +37,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
 
   // Cache GET responses from backend /api/ endpoints for offline airplane-mode access
-  if (url.pathname.includes("/api/")) {
+  if (url.pathname.includes("/api/") && !url.pathname.includes("/recommendations")) {
     event.respondWith(
       fetch(req)
         .then((networkRes) => {
