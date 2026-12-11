@@ -1,23 +1,31 @@
 """
-NOMAD AI — FastAPI Backend Server (Phase 8: Production Hardened)
-Provides PostgreSQL-backed REST endpoints for trips, itineraries, budgets,
-Gemini AI travel planning, and geospatial map/route/weather intelligence.
+NOMAD AI — FastAPI Backend Server (Phase 8 + User Authentication)
+Provides PostgreSQL-backed REST endpoints for user accounts, trips, itineraries,
+budgets, Gemini AI travel planning, and geospatial map/route/weather intelligence.
 """
 
 import logging
 import os
+from typing import Optional
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session, selectinload
 
 import ai_service
 import geo_service
+from auth import (
+    create_access_token,
+    get_current_user,
+    get_optional_user,
+    hash_password,
+    verify_password,
+)
 from database import get_db
-from models import Activity, Trip
+from models import Activity, Trip, User
 from schemas import (
     ActivityCreate,
     ActivityResponse,
@@ -26,13 +34,18 @@ from schemas import (
     AIGenerateTripResponse,
     AIModifyItineraryRequest,
     AIModifyItineraryResponse,
+    AuthResponse,
     BudgetCategories,
     BudgetSummary,
+    ClaimTripsRequest,
     DestinationOptionResponse,
     HealthResponse,
     TripCreate,
     TripMapResponse,
     TripResponse,
+    UserLogin,
+    UserRegister,
+    UserResponse,
 )
 
 load_dotenv()
@@ -54,7 +67,7 @@ def _parse_allowed_origins() -> list[str]:
 app = FastAPI(
     title="NOMAD AI API",
     description="Backend REST API for NOMAD AI — Plan smarter. Explore further.",
-    version="1.0.0",
+    version="1.1.0",
 )
 
 # ---------------------------------------------------------------------------
@@ -153,8 +166,12 @@ def format_trip_response(trip: Trip) -> TripResponse:
     )
 
 
-def get_trip_or_404(db: Session, trip_id: str) -> Trip:
-    """Fetches a Trip (with its Activities) from PostgreSQL or raises HTTP 404."""
+def get_trip_or_404(
+    db: Session,
+    trip_id: str,
+    current_user: Optional[User] = None,
+) -> Trip:
+    """Fetches a Trip (with its Activities) from PostgreSQL or raises HTTP 404/403."""
     stmt = (
         select(Trip)
         .options(selectinload(Trip.activities))
@@ -166,11 +183,16 @@ def get_trip_or_404(db: Session, trip_id: str) -> Trip:
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Trip with id '{trip_id}' was not found.",
         )
+    if trip.user_id and (not current_user or trip.user_id != current_user.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to access this trip.",
+        )
     return trip
 
 
 # ---------------------------------------------------------------------------
-# 4. SYSTEM & TRIP CRUD ENDPOINTS
+# 4. SYSTEM & AUTHENTICATION ENDPOINTS
 # ---------------------------------------------------------------------------
 @app.get("/api/health", response_model=HealthResponse, tags=["System"])
 def health_check(db: Session = Depends(get_db)) -> HealthResponse:
@@ -179,17 +201,94 @@ def health_check(db: Session = Depends(get_db)) -> HealthResponse:
     return HealthResponse(
         status="ok",
         service="NOMAD AI Backend",
-        version="1.0.0",
-        stage="Phase 8 — Production Hardened",
+        version="1.1.0",
+        stage="Phase 9 — User Authentication & Cloud Sync",
     )
 
 
+@app.post(
+    "/api/auth/register",
+    response_model=AuthResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Authentication"],
+)
+def register_user(payload: UserRegister, db: Session = Depends(get_db)) -> AuthResponse:
+    """Creates a new user account with Argon2 password hashing and returns a JWT."""
+    existing = db.scalar(select(User).where(User.email == payload.email))
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists.",
+        )
+
+    user = User(
+        name=payload.name.strip(),
+        email=payload.email,
+        hashed_password=hash_password(payload.password),
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    token = create_access_token(user.id, user.email)
+    return AuthResponse(access_token=token, user=UserResponse.model_validate(user))
+
+
+@app.post("/api/auth/login", response_model=AuthResponse, tags=["Authentication"])
+def login_user(payload: UserLogin, db: Session = Depends(get_db)) -> AuthResponse:
+    """Authenticates an existing user and returns a signed JWT session token."""
+    user = db.scalar(select(User).where(User.email == payload.email))
+    if not user or not verify_password(payload.password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password.",
+        )
+
+    token = create_access_token(user.id, user.email)
+    return AuthResponse(access_token=token, user=UserResponse.model_validate(user))
+
+
+@app.get("/api/auth/me", response_model=UserResponse, tags=["Authentication"])
+def get_me(current_user: User = Depends(get_current_user)) -> UserResponse:
+    """Returns the currently authenticated user's profile."""
+    return UserResponse.model_validate(current_user)
+
+
+@app.post("/api/auth/claim-trips", tags=["Authentication"])
+def claim_guest_trips(
+    payload: ClaimTripsRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    """Attaches unowned guest trips created before sign-in to the user's account."""
+    if not payload.trip_ids:
+        return {"claimed": 0}
+
+    stmt = (
+        update(Trip)
+        .where(Trip.id.in_(payload.trip_ids), Trip.user_id.is_(None))
+        .values(user_id=current_user.id)
+    )
+    result = db.execute(stmt)
+    db.commit()
+    return {"claimed": result.rowcount or 0}
+
+
+# ---------------------------------------------------------------------------
+# 5. TRIP CRUD ENDPOINTS (USER-SCOPED)
+# ---------------------------------------------------------------------------
 @app.get("/api/trips", response_model=list[TripResponse], tags=["Trips"])
-def list_trips(db: Session = Depends(get_db)) -> list[TripResponse]:
-    """Returns all trips stored in PostgreSQL (newest first)."""
+def list_trips(
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+) -> list[TripResponse]:
+    """Returns all trips belonging to the authenticated user (newest first)."""
+    if not current_user:
+        return []
     stmt = (
         select(Trip)
         .options(selectinload(Trip.activities))
+        .where(Trip.user_id == current_user.id)
         .order_by(Trip.created_at.desc())
     )
     trips = db.scalars(stmt).all()
@@ -202,9 +301,16 @@ def list_trips(db: Session = Depends(get_db)) -> list[TripResponse]:
     status_code=status.HTTP_201_CREATED,
     tags=["Trips"],
 )
-def create_trip(payload: TripCreate, db: Session = Depends(get_db)) -> TripResponse:
+def create_trip(
+    payload: TripCreate,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+) -> TripResponse:
     """Validates and permanently saves a new manual travel plan in PostgreSQL."""
-    new_trip = Trip(**payload.model_dump())
+    new_trip = Trip(
+        user_id=current_user.id if current_user else None,
+        **payload.model_dump(),
+    )
     db.add(new_trip)
     db.commit()
     db.refresh(new_trip)
@@ -212,16 +318,24 @@ def create_trip(payload: TripCreate, db: Session = Depends(get_db)) -> TripRespo
 
 
 @app.get("/api/trips/{trip_id}", response_model=TripResponse, tags=["Trips"])
-def get_trip(trip_id: str, db: Session = Depends(get_db)) -> TripResponse:
+def get_trip(
+    trip_id: str,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+) -> TripResponse:
     """Retrieves a single trip and its itinerary from PostgreSQL."""
-    trip = get_trip_or_404(db, trip_id)
+    trip = get_trip_or_404(db, trip_id, current_user)
     return format_trip_response(trip)
 
 
 @app.delete("/api/trips/{trip_id}", tags=["Trips"])
-def delete_trip(trip_id: str, db: Session = Depends(get_db)) -> dict[str, str]:
+def delete_trip(
+    trip_id: str,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+) -> dict[str, str]:
     """Deletes a trip (and its child activities via CASCADE) from PostgreSQL."""
-    trip = get_trip_or_404(db, trip_id)
+    trip = get_trip_or_404(db, trip_id, current_user)
     db.delete(trip)
     db.commit()
     return {"message": f"Trip '{trip_id}' deleted successfully."}
@@ -237,9 +351,10 @@ def add_activity(
     trip_id: str,
     payload: ActivityCreate,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
 ) -> TripResponse:
     """Adds a validated activity to a trip inside PostgreSQL."""
-    trip = get_trip_or_404(db, trip_id)
+    trip = get_trip_or_404(db, trip_id, current_user)
 
     if payload.day > trip.duration:
         raise HTTPException(
@@ -255,7 +370,7 @@ def add_activity(
     db.commit()
 
     db.expire_all()
-    updated_trip = get_trip_or_404(db, trip_id)
+    updated_trip = get_trip_or_404(db, trip_id, current_user)
     return format_trip_response(updated_trip)
 
 
@@ -268,9 +383,10 @@ def delete_activity(
     trip_id: str,
     activity_id: str,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
 ) -> TripResponse:
     """Removes an activity from PostgreSQL and returns the updated trip."""
-    get_trip_or_404(db, trip_id)
+    get_trip_or_404(db, trip_id, current_user)
 
     stmt = select(Activity).where(
         Activity.id == activity_id,
@@ -288,12 +404,12 @@ def delete_activity(
     db.commit()
 
     db.expire_all()
-    updated_trip = get_trip_or_404(db, trip_id)
+    updated_trip = get_trip_or_404(db, trip_id, current_user)
     return format_trip_response(updated_trip)
 
 
 # ---------------------------------------------------------------------------
-# 5. PHASE 5: AI TRAVEL INTELLIGENCE ENDPOINTS
+# 6. PHASE 5: AI TRAVEL INTELLIGENCE ENDPOINTS
 # ---------------------------------------------------------------------------
 @app.post(
     "/api/ai/generate-trip",
@@ -304,6 +420,7 @@ def delete_activity(
 def ai_generate_trip(
     payload: TripCreate,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
 ) -> AIGenerateTripResponse:
     """
     Uses Gemini AI to generate a complete day-by-day itinerary, saves the trip
@@ -325,7 +442,10 @@ def ai_generate_trip(
             detail=str(exc),
         ) from exc
 
-    new_trip = Trip(**payload.model_dump())
+    new_trip = Trip(
+        user_id=current_user.id if current_user else None,
+        **payload.model_dump(),
+    )
     db.add(new_trip)
     db.flush()
 
@@ -334,7 +454,7 @@ def ai_generate_trip(
 
     db.commit()
     db.expire_all()
-    saved_trip = get_trip_or_404(db, new_trip.id)
+    saved_trip = get_trip_or_404(db, new_trip.id, current_user)
 
     return AIGenerateTripResponse(
         ai_source=ai_result["ai_source"],
@@ -354,12 +474,13 @@ def ai_modify_trip_itinerary(
     trip_id: str,
     payload: AIModifyItineraryRequest,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
 ) -> AIModifyItineraryResponse:
     """
     Modifies an existing trip's itinerary using natural-language instructions
     and saves the updated schedule in PostgreSQL.
     """
-    trip = get_trip_or_404(db, trip_id)
+    trip = get_trip_or_404(db, trip_id, current_user)
 
     current_activities = [
         {
@@ -396,7 +517,7 @@ def ai_modify_trip_itinerary(
 
     db.commit()
     db.expire_all()
-    updated_trip = get_trip_or_404(db, trip_id)
+    updated_trip = get_trip_or_404(db, trip_id, current_user)
 
     return AIModifyItineraryResponse(
         ai_source=ai_result["ai_source"],
@@ -442,19 +563,23 @@ def ai_recommend_destinations(
 
 
 # ---------------------------------------------------------------------------
-# 6. PHASE 6: GEOSPATIAL MAP, ROUTING & WEATHER ENDPOINT
+# 7. PHASE 6: GEOSPATIAL MAP, ROUTING & WEATHER ENDPOINT
 # ---------------------------------------------------------------------------
 @app.get(
     "/api/trips/{trip_id}/map",
     response_model=TripMapResponse,
     tags=["Map & Routing"],
 )
-def get_trip_map(trip_id: str, db: Session = Depends(get_db)) -> TripMapResponse:
+def get_trip_map(
+    trip_id: str,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+) -> TripMapResponse:
     """
     Geocodes a trip's destination and itinerary stops, computes route geometry
     and distance, and fetches destination weather context.
     """
-    trip = get_trip_or_404(db, trip_id)
+    trip = get_trip_or_404(db, trip_id, current_user)
 
     activities_payload = [
         {

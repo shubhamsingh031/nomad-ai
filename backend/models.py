@@ -1,9 +1,10 @@
 """
-NOMAD AI — SQLAlchemy ORM Models (Phase 4)
-Defines the PostgreSQL tables (trips and activities) and their one-to-many relationship.
+NOMAD AI — SQLAlchemy ORM Models (Phase 4 + Auth)
+Defines the PostgreSQL tables (users, trips, and activities) and their relationships.
 """
 
 from datetime import date, datetime, timezone
+from typing import Optional
 from uuid import uuid4
 
 from sqlalchemy import Date, DateTime, Float, ForeignKey, Integer, String, Text
@@ -22,12 +23,40 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class User(Base):
+    """Represents a registered user stored in the 'users' PostgreSQL table."""
+
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+    )
+
+    trips: Mapped[list["Trip"]] = relationship(
+        "Trip",
+        back_populates="owner",
+        cascade="all, delete-orphan",
+    )
+
+
 class Trip(Base):
     """Represents a travel plan stored in the 'trips' PostgreSQL table."""
 
     __tablename__ = "trips"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    user_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
     origin: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     destination: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
@@ -42,8 +71,8 @@ class Trip(Base):
         default=utc_now,
     )
 
-    # One-to-many relationship: One Trip can have many Activities.
-    # Deleting a Trip automatically deletes all of its child Activities.
+    owner: Mapped[Optional["User"]] = relationship("User", back_populates="trips")
+
     activities: Mapped[list["Activity"]] = relationship(
         "Activity",
         back_populates="trip",
@@ -70,5 +99,4 @@ class Activity(Base):
     category: Mapped[str] = mapped_column(String(30), nullable=False, default="activities")
     cost: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
 
-    # Links each Activity back to its parent Trip object
     trip: Mapped["Trip"] = relationship("Trip", back_populates="activities")

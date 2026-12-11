@@ -234,3 +234,54 @@ class TripMapResponse(BaseModel):
     weather: DestinationWeather | None = None
     markers: list[MapMarker] = Field(default_factory=list)
     route: MapRoute | None = None
+
+
+
+
+# ==========================================
+# Authentication Schemas
+# ==========================================
+import re
+
+
+class UserRegister(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    email: str = Field(..., min_length=5, max_length=255)
+    password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email_format(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        if not re.fullmatch(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", cleaned):
+            raise ValueError("Please enter a valid email address.")
+        return cleaned
+
+
+class UserLogin(BaseModel):
+    email: str = Field(..., min_length=5, max_length=255)
+    password: str = Field(..., min_length=1, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class UserResponse(BaseModel):
+    id: str
+    name: str
+    email: str
+
+    class Config:
+        from_attributes = True
+
+
+class AuthResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserResponse
+
+
+class ClaimTripsRequest(BaseModel):
+    trip_ids: List[str] = Field(default_factory=list)

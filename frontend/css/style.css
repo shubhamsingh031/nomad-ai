@@ -1332,3 +1332,52 @@ textarea:focus {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==================== PHASE 9: AUTHENTICATION UI ==================== */
+[hidden] {
+  display: none !important;
+}
+
+.user-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: rgba(14, 165, 233, 0.14);
+  color: var(--primary, #0284c7);
+  border: 1px solid rgba(14, 165, 233, 0.3);
+}
+
+.auth-modal-panel {
+  max-width: 440px;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  padding: 0.25rem;
+  margin-bottom: 1.1rem;
+  border-radius: 0.65rem;
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.auth-tab {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-weight: 600;
+  font-size: 0.9rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.auth-tab.is-active {
+  background: var(--primary, #0284c7);
+  color: #ffffff;
+}

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -48,6 +48,10 @@
         <span id="backend-status-pill" class="status-badge" title="Backend API connection status">
           Checking API...
         </span>
+        <span id="user-badge" class="user-badge" hidden></span>
+        <button type="button" id="auth-nav-btn" class="btn btn-primary btn-sm">
+          Sign In
+        </button>
         <button type="button" id="open-trips-btn" class="btn btn-secondary btn-sm">
           My Trips
         </button>
@@ -618,6 +622,55 @@
     </div>
   </div>
 
+  <!-- ==================== AUTHENTICATION MODAL (PHASE 9) ==================== -->
+  <div id="auth-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" hidden>
+    <div class="modal-panel card auth-modal-panel">
+      <div class="modal-header">
+        <div>
+          <h2 id="auth-modal-title">Sign in to NOMAD AI</h2>
+          <p id="auth-modal-subtitle">Sync your private itineraries across your PC and phone.</p>
+        </div>
+        <button type="button" id="close-auth-btn" class="btn btn-ghost btn-sm" aria-label="Close authentication modal">
+          Close
+        </button>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" id="auth-tab-login" class="auth-tab is-active" role="tab" aria-selected="true">
+          Sign In
+        </button>
+        <button type="button" id="auth-tab-register" class="auth-tab" role="tab" aria-selected="false">
+          Create Account
+        </button>
+      </div>
+
+      <form id="auth-form" novalidate>
+        <div id="auth-name-group" class="form-group" hidden>
+          <label for="auth-name">Full Name</label>
+          <input type="text" id="auth-name" placeholder="e.g., Shubham Singh" autocomplete="name" />
+        </div>
+
+        <div class="form-group">
+          <label for="auth-email">Email Address</label>
+          <input type="email" id="auth-email" placeholder="you@example.com" autocomplete="email" required />
+        </div>
+
+        <div class="form-group">
+          <label for="auth-password">Password</label>
+          <input type="password" id="auth-password" placeholder="At least 8 characters" autocomplete="current-password" required />
+        </div>
+
+        <div id="auth-status" class="inline-status" role="status" aria-live="polite"></div>
+
+        <div class="form-actions">
+          <button type="submit" id="auth-submit-btn" class="btn btn-primary" style="width: 100%;">
+            Sign In
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- ==================== TOAST NOTIFICATION CONTAINER (PHASE 7) ==================== -->
   <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
@@ -641,3 +694,4 @@
   <script src="js/script.js" defer></script>
 </body>
 </html>
+

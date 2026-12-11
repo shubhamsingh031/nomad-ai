@@ -1,4 +1,4 @@
-/* ==========================================================================
+﻿/* ==========================================================================
    NOMAD AI — Frontend Application Logic (Phase 7: UX Polish & Trip History)
    ========================================================================== */
 
@@ -7,16 +7,27 @@
 // --------------------------------------------------------------------------
 // 1. CONFIGURATION, APPLICATION STATE & STORAGE KEYS
 // --------------------------------------------------------------------------
-const API_BASE_URL = "https://nomad-ai-api.onrender.com/api";
+const isLocalDev =
+  window.location.hostname === "127.0.0.1" ||
+  window.location.hostname === "localhost" ||
+  window.location.protocol === "file:";
+const API_BASE_URL = isLocalDev
+  ? "http://127.0.0.1:8000/api"
+  : "https://nomad-ai-api.onrender.com/api";
 
 const STORAGE_KEYS = {
   THEME: "nomad_ai_theme",
   TRIP: "nomad_ai_active_trip",
   SAVED_TRIPS: "nomad_ai_saved_trips",
+  AUTH_TOKEN: "nomad_ai_auth_token",
+  AUTH_USER: "nomad_ai_auth_user",
 };
 
 const appState = {
   backendOnline: false,      // Tracks whether FastAPI responded to /api/health
+  user: null,                // Authenticated { id, name, email }
+  authToken: null,           // JWT Bearer token
+  authMode: "login",         // "login" or "register"
   trip: null,                // Active trip details (includes server `id` when synced)
   activities: [],            // List of { id, day, timeSlot, title, category, cost }
   aiInsights: null,          // { aiSource, modelUsed, overview, travelTips }
@@ -147,17 +158,25 @@ const elements = {
  * Sends an HTTP JSON request to the FastAPI backend and parses the response.
  */
 async function apiRequest(endpoint, options = {}) {
+  const headers = {
+    "Content-Type": "application/json",
+    ...(options.headers || {}),
+  };
+  if (appState.authToken) {
+    headers["Authorization"] = `Bearer ${appState.authToken}`;
+  }
+
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
     ...options,
+    headers,
   });
 
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
+    if (response.status === 401 && appState.authToken) {
+      clearAuthSession(false);
+    }
     const detail =
       data && data.detail
         ? typeof data.detail === "string"
@@ -641,6 +660,26 @@ function closeTripsModal() {
 }
 
 async function loadSavedTripsFromDb() {
+  if (!appState.user) {
+    setInlineStatus(elements.tripsModalStatus, "");
+    elements.savedTripsList.innerHTML = `
+      <div style="padding: 1.25rem; text-align: center;">
+        <p><strong>Sign in to view your private saved trips</strong></p>
+        <p style="margin: 0.4rem 0 1rem; opacity: 0.8;">
+          Trips created while signed in are stored privately under your account and sync across your PC and phone.
+        </p>
+        <button type="button" class="btn btn-primary btn-sm" id="modal-signin-prompt-btn">
+          Sign In / Create Account
+        </button>
+      </div>
+    `;
+    document.getElementById("modal-signin-prompt-btn")?.addEventListener("click", () => {
+      closeTripsModal();
+      openAuthModal("login");
+    });
+    return;
+  }
+
   elements.refreshTripsBtn.disabled = true;
   elements.refreshTripsBtn.textContent = "Loading...";
   setInlineStatus(elements.tripsModalStatus, "Fetching saved trips from PostgreSQL...");
@@ -1922,12 +1961,195 @@ function renderAll() {
 }
 
 // --------------------------------------------------------------------------
+// 11B. AUTHENTICATION & SESSION MANAGEMENT (PHASE 9)
+// --------------------------------------------------------------------------
+function loadAuthFromStorage() {
+  try {
+    const token = localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
+    const rawUser = localStorage.getItem(STORAGE_KEYS.AUTH_USER);
+    if (token && rawUser) {
+      appState.authToken = token;
+      appState.user = JSON.parse(rawUser);
+    }
+  } catch {
+    clearAuthSession(false);
+  }
+}
+
+function saveAuthSession(token, user) {
+  appState.authToken = token;
+  appState.user = user;
+  localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
+  localStorage.setItem(STORAGE_KEYS.AUTH_USER, JSON.stringify(user));
+  updateAuthUI();
+}
+
+function clearAuthSession(notify = true) {
+  appState.authToken = null;
+  appState.user = null;
+  appState.dbTrips = [];
+  localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
+  localStorage.removeItem(STORAGE_KEYS.AUTH_USER);
+  updateAuthUI();
+  if (notify) {
+    showToast("Signed out. Guest trips are not synced to an account.", "info");
+  }
+}
+
+function updateAuthUI() {
+  const userBadge = document.getElementById("user-badge");
+  const authNavBtn = document.getElementById("auth-nav-btn");
+  if (!userBadge || !authNavBtn) return;
+
+  if (appState.user) {
+    userBadge.textContent = appState.user.name;
+    userBadge.hidden = false;
+    authNavBtn.textContent = "Sign Out";
+    authNavBtn.classList.remove("btn-primary");
+    authNavBtn.classList.add("btn-ghost");
+  } else {
+    userBadge.hidden = true;
+    userBadge.textContent = "";
+    authNavBtn.textContent = "Sign In";
+    authNavBtn.classList.remove("btn-ghost");
+    authNavBtn.classList.add("btn-primary");
+  }
+}
+
+function setAuthModalMode(mode) {
+  appState.authMode = mode;
+  const isRegister = mode === "register";
+  const titleEl = document.getElementById("auth-modal-title");
+  const subtitleEl = document.getElementById("auth-modal-subtitle");
+  const nameGroup = document.getElementById("auth-name-group");
+  const submitBtn = document.getElementById("auth-submit-btn");
+  const loginTab = document.getElementById("auth-tab-login");
+  const registerTab = document.getElementById("auth-tab-register");
+  const statusEl = document.getElementById("auth-status");
+
+  if (titleEl) titleEl.textContent = isRegister ? "Create your NOMAD AI account" : "Sign in to NOMAD AI";
+  if (subtitleEl) {
+    subtitleEl.textContent = isRegister
+      ? "Save private itineraries to your account and access them on any device."
+      : "Sync your private itineraries across your PC and phone.";
+  }
+  if (nameGroup) nameGroup.hidden = !isRegister;
+  if (submitBtn) submitBtn.textContent = isRegister ? "Create Account" : "Sign In";
+  if (loginTab) loginTab.classList.toggle("is-active", !isRegister);
+  if (registerTab) registerTab.classList.toggle("is-active", isRegister);
+  if (statusEl) {
+    statusEl.textContent = "";
+    statusEl.className = "inline-status";
+  }
+}
+
+function openAuthModal(mode = "login") {
+  const modal = document.getElementById("auth-modal");
+  if (!modal) return;
+  setAuthModalMode(mode);
+  modal.hidden = false;
+  const firstInput = document.getElementById(mode === "register" ? "auth-name" : "auth-email");
+  if (firstInput) firstInput.focus();
+}
+
+function closeAuthModal() {
+  const modal = document.getElementById("auth-modal");
+  if (modal) modal.hidden = true;
+}
+
+async function handleAuthFormSubmit(event) {
+  event.preventDefault();
+  const isRegister = appState.authMode === "register";
+  const name = (document.getElementById("auth-name")?.value || "").trim();
+  const email = (document.getElementById("auth-email")?.value || "").trim();
+  const password = document.getElementById("auth-password")?.value || "";
+  const statusEl = document.getElementById("auth-status");
+  const submitBtn = document.getElementById("auth-submit-btn");
+
+  if (isRegister && name.length < 2) {
+    statusEl.textContent = "Please enter your name (at least 2 characters).";
+    statusEl.className = "inline-status is-error";
+    return;
+  }
+  if (!email || password.length < 8) {
+    statusEl.textContent = "Please enter a valid email and a password of at least 8 characters.";
+    statusEl.className = "inline-status is-error";
+    return;
+  }
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = isRegister ? "Creating account..." : "Signing in...";
+  statusEl.textContent = "";
+
+  try {
+    const endpoint = isRegister ? "/auth/register" : "/auth/login";
+    const body = isRegister ? { name, email, password } : { email, password };
+    const authData = await apiRequest(endpoint, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+
+    saveAuthSession(authData.access_token, authData.user);
+
+    if (appState.trip && appState.trip.id && !String(appState.trip.id).startsWith("local_")) {
+      await apiRequest("/auth/claim-trips", {
+        method: "POST",
+        body: JSON.stringify({ trip_ids: [appState.trip.id] }),
+      }).catch(() => null);
+    }
+
+    closeAuthModal();
+    document.getElementById("auth-form")?.reset();
+    showToast(`Welcome, ${authData.user.name}! Your trips are now private to your account.`, "success");
+  } catch (error) {
+    statusEl.textContent = error.message;
+    statusEl.className = "inline-status is-error";
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = isRegister ? "Create Account" : "Sign In";
+  }
+}
+
+async function verifyStoredSession() {
+  if (!appState.authToken || !appState.backendOnline) return;
+  try {
+    const user = await apiRequest("/auth/me", { method: "GET" });
+    saveAuthSession(appState.authToken, user);
+  } catch {
+    clearAuthSession(false);
+  }
+}
+
+// --------------------------------------------------------------------------
 // 12. INITIALIZATION
 // --------------------------------------------------------------------------
 async function initApp() {
   initTheme();
   loadStateFromStorage();
+  loadAuthFromStorage();
+  updateAuthUI();
   populateTripFormFromState();
+
+  document.getElementById("auth-nav-btn")?.addEventListener("click", () => {
+    if (appState.user) {
+      clearAuthSession(true);
+    } else {
+      openAuthModal("login");
+    }
+  });
+  document.getElementById("close-auth-btn")?.addEventListener("click", closeAuthModal);
+  document.getElementById("auth-tab-login")?.addEventListener("click", () => setAuthModalMode("login"));
+  document.getElementById("auth-tab-register")?.addEventListener("click", () => setAuthModalMode("register"));
+  document.getElementById("auth-form")?.addEventListener("submit", handleAuthFormSubmit);
+  document.getElementById("auth-modal")?.addEventListener("click", (event) => {
+    if (event.target.id === "auth-modal") closeAuthModal();
+  });
+  document.addEventListener("keydown", (event) => {
+    const authModal = document.getElementById("auth-modal");
+    if (event.key === "Escape" && authModal && !authModal.hidden) {
+      closeAuthModal();
+    }
+  });
 
   // Trip creation & quick-fill sample chips
   elements.promptChips.addEventListener("click", handlePromptChipClick);
@@ -1983,6 +2205,7 @@ async function initApp() {
   renderAll();
 
   await checkBackendHealth();
+  await verifyStoredSession();
   renderWorkspaceHeader();
 
   if (appState.backendOnline && appState.trip && appState.trip.id) {
@@ -1991,3 +2214,5 @@ async function initApp() {
 }
 
 initApp();
+
+
