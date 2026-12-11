@@ -1,4 +1,4 @@
-"""
+﻿"""
 NOMAD AI — FastAPI Backend Server (Phase 8 + User Authentication)
 Provides PostgreSQL-backed REST endpoints for user accounts, trips, itineraries,
 budgets, Gemini AI travel planning, and geospatial map/route/weather intelligence.
@@ -16,6 +16,7 @@ from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session, selectinload
 
 import ai_service
+import destination_service
 import geo_service
 from auth import (
     create_access_token,
@@ -602,3 +603,18 @@ def get_trip_map(
         trip_id=trip.id,
         **map_data,
     )
+
+
+# ---------------------------------------------------------------------------
+# 8. DESTINATION GUIDE & PHOTO GALLERY ENDPOINT
+# ---------------------------------------------------------------------------
+@app.get("/api/destinations/guide", tags=["Destination Guide"])
+def get_destination_guide_endpoint(destination: str) -> dict:
+    """Returns place overview, essential travel facts, and Wikimedia Commons photos."""
+    cleaned = destination.strip()
+    if len(cleaned) < 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Destination query must be at least 2 characters.",
+        )
+    return destination_service.get_destination_guide(cleaned)

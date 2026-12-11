@@ -32,7 +32,8 @@ const appState = {
   activities: [],            // List of { id, day, timeSlot, title, category, cost }
   aiInsights: null,          // { aiSource, modelUsed, overview, travelTips }
   recommendations: [],       // Latest destination options from /api/ai/recommend-destinations
-  mapData: null,             // Latest TripMapResponse from /api/trips/{id}/map
+  mapData: null,
+  destinationGuide: null,             // Latest TripMapResponse from /api/trips/{id}/map
   dbTrips: [],               // Trips fetched from PostgreSQL via GET /api/trips
   selectedDayFilter: "all",  // "all" or a day number (1, 2, 3...)
   savedTrips: [],            // Snapshots saved for side-by-side comparison
@@ -558,7 +559,7 @@ async function handleAiGenerateTrip() {
     showToast(`Generated ${payload.duration}-day itinerary for ${payload.destination}.`, "success");
 
     document.getElementById("workspace").scrollIntoView({ behavior: "smooth" });
-    await loadTripMap();
+    await Promise.all([loadTripMap(), loadDestinationGuide(payload.destination)]);
   } catch (error) {
     showFormStatus(
       `AI generation failed: ${error.message}. Ensure FastAPI is running on port 8000.`,
@@ -2209,10 +2210,117 @@ async function initApp() {
   renderWorkspaceHeader();
 
   if (appState.backendOnline && appState.trip && appState.trip.id) {
-    await loadTripMap();
+    await Promise.all([loadTripMap(), loadDestinationGuide(appState.trip.destination)]);
   }
 }
 
 initApp();
 
 
+
+// --------------------------------------------------------------------------
+// 13. DESTINATION GUIDE & PHOTO GALLERY (PHASE 10)
+// --------------------------------------------------------------------------
+function escapeGuideHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderDestinationGuide(guide) {
+  const card = document.getElementById("destination-guide-card");
+  if (!card || !guide) return;
+
+  card.hidden = false;
+  document.getElementById("dest-guide-title").textContent = guide.place_title || "Destination Overview";
+  document.getElementById("dest-guide-tagline").textContent = guide.tagline || "";
+  document.getElementById("dest-guide-summary").textContent = guide.summary || "";
+  document.getElementById("dest-fact-season").textContent = guide.best_time_to_visit || "—";
+  document.getElementById("dest-fact-currency").textContent = guide.local_currency || "—";
+  document.getElementById("dest-fact-language").textContent = guide.primary_language || "—";
+  document.getElementById("dest-fact-visa").textContent = guide.visa_entry_tip || "—";
+
+  const badge = document.getElementById("dest-guide-badge");
+  if (badge) {
+    badge.textContent = guide.ai_source === "gemini" ? "Gemini Place Guide" : "Place Guide";
+  }
+
+  const photosEl = document.getElementById("dest-guide-photos");
+  const photos = Array.isArray(guide.photos) ? guide.photos : [];
+  if (photosEl) {
+    if (photos.length > 0) {
+      photosEl.hidden = false;
+      photosEl.innerHTML = photos
+        .map(
+          (photo) => `
+          <figure class="dest-photo-card">
+            <a href="${escapeGuideHtml(photo.full_url || photo.thumb_url)}" target="_blank" rel="noopener noreferrer" title="Open full photo">
+              <img src="${escapeGuideHtml(photo.thumb_url)}" alt="${escapeGuideHtml(photo.caption)}" loading="lazy" onerror="this.closest('.dest-photo-card').style.display='none'" />
+              <figcaption>${escapeGuideHtml(photo.caption)}</figcaption>
+            </a>
+          </figure>
+        `
+        )
+        .join("");
+    } else {
+      photosEl.hidden = true;
+      photosEl.innerHTML = "";
+    }
+  }
+
+  const placesEl = document.getElementById("dest-guide-places");
+  if (placesEl) {
+    placesEl.innerHTML = (guide.must_visit_places || [])
+      .map((place) => `<li>${escapeGuideHtml(place)}</li>`)
+      .join("");
+  }
+
+  const etiquetteEl = document.getElementById("dest-guide-etiquette");
+  if (etiquetteEl) {
+    etiquetteEl.innerHTML = (guide.cultural_etiquette || [])
+      .map((tip) => `<li>${escapeGuideHtml(tip)}</li>`)
+      .join("");
+  }
+}
+
+async function loadDestinationGuide(destination) {
+  const cleaned = (destination || "").trim();
+  const card = document.getElementById("destination-guide-card");
+  const statusEl = document.getElementById("dest-guide-status");
+  if (!cleaned || !card) return;
+
+  if (
+    appState.destinationGuide &&
+    appState.destinationGuide._query === cleaned.toLowerCase()
+  ) {
+    renderDestinationGuide(appState.destinationGuide);
+    return;
+  }
+
+  card.hidden = false;
+  document.getElementById("dest-guide-title").textContent = `Exploring ${cleaned}...`;
+  document.getElementById("dest-guide-tagline").textContent = "";
+  document.getElementById("dest-guide-summary").textContent = "";
+  document.getElementById("dest-guide-photos").innerHTML = "";
+  if (statusEl) {
+    statusEl.textContent = `Fetching place details and photos for ${cleaned}...`;
+    statusEl.className = "inline-status";
+  }
+
+  try {
+    const guide = await apiRequest(`/destinations/guide?destination=${encodeURIComponent(cleaned)}`, {
+      method: "GET",
+    });
+    guide._query = cleaned.toLowerCase();
+    appState.destinationGuide = guide;
+    if (statusEl) statusEl.textContent = "";
+    renderDestinationGuide(guide);
+  } catch (error) {
+    if (statusEl) {
+      statusEl.textContent = `Could not load destination guide: ${error.message}`;
+      statusEl.className = "inline-status is-error";
+    }
+  }
+}
