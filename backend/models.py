@@ -77,7 +77,7 @@ class Trip(Base):
         "Activity",
         back_populates="trip",
         cascade="all, delete-orphan",
-        order_by="Activity.day",
+        order_by="Activity.day, Activity.sort_order",
     )
 
 
@@ -98,6 +98,7 @@ class Activity(Base):
     title: Mapped[str] = mapped_column(String(150), nullable=False)
     category: Mapped[str] = mapped_column(String(30), nullable=False, default="activities")
     cost: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     trip: Mapped["Trip"] = relationship("Trip", back_populates="activities")
 

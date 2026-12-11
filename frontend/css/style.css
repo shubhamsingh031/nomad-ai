@@ -3090,3 +3090,157 @@ img, svg, video, canvas {
     scroll-behavior: auto !important;
   }
 }
+
+/* ==================== PHASE 18: VISUAL DAY-BY-DAY TIMELINE & DRAG-DROP ==================== */
+#itinerary-list.timeline-enhanced {
+  position: relative;
+  list-style: none;
+  padding-left: 1.55rem;
+  display: grid;
+  gap: 0.72rem;
+}
+
+#itinerary-list.timeline-enhanced::before {
+  content: "";
+  position: absolute;
+  left: 0.48rem;
+  top: 0.65rem;
+  bottom: 0.65rem;
+  width: 2px;
+  background: linear-gradient(180deg, var(--brand-primary), var(--brand-secondary));
+  opacity: 0.35;
+  border-radius: 2px;
+}
+
+.timeline-day-header {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-top: 0.55rem;
+  padding: 0.52rem 0.85rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-accent-soft);
+  border: 1px solid rgba(15, 118, 110, 0.22);
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--brand-primary);
+}
+
+.timeline-day-header::before {
+  content: "";
+  position: absolute;
+  left: -1.42rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--brand-primary);
+  border: 2.5px solid var(--bg-surface);
+  box-shadow: 0 0 0 2px var(--brand-primary);
+}
+
+.timeline-day-subtotal {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+}
+
+#itinerary-list.timeline-enhanced .itinerary-item {
+  position: relative;
+  cursor: grab;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
+}
+
+#itinerary-list.timeline-enhanced .itinerary-item::before {
+  content: "";
+  position: absolute;
+  left: -1.36rem;
+  top: 1.15rem;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--brand-secondary);
+  border: 2px solid var(--bg-surface);
+}
+
+#itinerary-list.timeline-enhanced .itinerary-item.is-dragging {
+  opacity: 0.45;
+  transform: scale(0.985);
+}
+
+#itinerary-list.timeline-enhanced .itinerary-item.is-drop-target {
+  border-top: 3px solid var(--brand-primary) !important;
+  box-shadow: 0 10px 24px rgba(15, 118, 110, 0.18);
+}
+
+.timeline-item-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.timeline-drag-grip {
+  font-family: monospace;
+  font-size: 0.9rem;
+  letter-spacing: -2px;
+  color: var(--text-secondary);
+  padding: 0.15rem 0.35rem;
+  user-select: none;
+  cursor: grab;
+}
+
+.tl-move-btn {
+  padding: 0.2rem 0.48rem;
+  font-size: 0.74rem;
+  font-weight: 800;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-page);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.tl-move-btn:hover {
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+}
+
+.tl-day-select {
+  width: auto !important;
+  padding: 0.2rem 0.42rem !important;
+  font-size: 0.74rem !important;
+  font-weight: 700;
+  border-radius: 6px !important;
+}
+
+.timeline-connector-note {
+  font-size: 0.73rem;
+  color: var(--text-secondary);
+  padding-left: 0.35rem;
+  margin: -0.35rem 0 -0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+@media (max-width: 640px) {
+  #itinerary-list.timeline-enhanced {
+    padding-left: 1.15rem;
+  }
+  .timeline-day-header::before {
+    left: -1.02rem;
+  }
+  #itinerary-list.timeline-enhanced .itinerary-item::before {
+    left: -0.96rem;
+  }
+}

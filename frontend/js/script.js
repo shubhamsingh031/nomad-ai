@@ -3905,3 +3905,243 @@ function initWanderlustFeed() {
     openPublicSharedTrip(initialToken);
   }
 })();
+
+// --------------------------------------------------------------------------
+// PHASE 18: VISUAL DAY-BY-DAY TIMELINE & DRAG-AND-DROP REORDERING
+// --------------------------------------------------------------------------
+(function initVisualTimeline() {
+  const listEl = document.getElementById("itinerary-list");
+  if (!listEl) return;
+
+  const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  let isEnhancing = false;
+  let draggedEl = null;
+
+  function parseDayFromItem(li, idx) {
+    if (li.dataset.tlDay) return Number(li.dataset.tlDay);
+    const act = appState?.trip?.activities?.[idx];
+    if (act && act.day) return Number(act.day);
+    const match = li.textContent.match(/Day\s+(\d+)/i);
+    return match ? Number(match[1]) : 1;
+  }
+
+  function resolveActivityId(li, idx) {
+    if (li.dataset.activityId) return li.dataset.activityId;
+    const btnWithId = li.querySelector("[data-id], [data-activity-id]");
+    if (btnWithId) {
+      return btnWithId.dataset.activityId || btnWithId.dataset.id;
+    }
+    const act = appState?.trip?.activities?.[idx];
+    return act?.id || null;
+  }
+
+  function decorateTimeline() {
+    if (isEnhancing) return;
+    isEnhancing = true;
+    try {
+      // Remove previously injected headers/connectors before re-evaluating
+      listEl.querySelectorAll(".timeline-day-header, .timeline-connector-note").forEach((n) => n.remove());
+
+      const items = Array.from(listEl.querySelectorAll(".itinerary-item"));
+      if (!items.length) {
+        listEl.classList.remove("timeline-enhanced");
+        return;
+      }
+
+      listEl.classList.add("timeline-enhanced");
+      const totalDays = Math.max(
+        Number(appState?.trip?.duration || 1),
+        ...items.map((li, i) => parseDayFromItem(li, i))
+      );
+      const currency = appState?.trip?.currency || "USD";
+
+      // Compute daily cost subtotals
+      const dayTotals = {};
+      items.forEach((li, i) => {
+        const d = parseDayFromItem(li, i);
+        const act = appState?.trip?.activities?.[i];
+        const cost = act ? Number(act.cost || 0) : 0;
+        dayTotals[d] = (dayTotals[d] || 0) + cost;
+      });
+
+      let lastDay = null;
+      items.forEach((li, idx) => {
+        const dayNum = parseDayFromItem(li, idx);
+        const actId = resolveActivityId(li, idx);
+        li.dataset.tlDay = String(dayNum);
+        if (actId) li.dataset.activityId = actId;
+        li.setAttribute("draggable", "true");
+
+        // Insert Day Header Divider when day changes
+        if (dayNum !== lastDay) {
+          const header = document.createElement("li");
+          header.className = "timeline-day-header";
+          const sub = dayTotals[dayNum] > 0 ? `${esc(currency)} ${dayTotals[dayNum].toLocaleString()}` : "Scheduled";
+          header.innerHTML = `<span>DAY ${dayNum} TIMELINE</span><span class="timeline-day-subtotal">Est. Day Spend: ${sub}</span>`;
+          listEl.insertBefore(header, li);
+          lastDay = dayNum;
+        } else {
+          const conn = document.createElement("li");
+          conn.className = "timeline-connector-note";
+          conn.innerHTML = `<span>&darr; Next stop on Day ${dayNum}</span>`;
+          listEl.insertBefore(conn, li);
+        }
+
+        // Inject Drag Handle + Up/Down + Day Switcher once per card
+        if (!li.querySelector(".timeline-item-controls")) {
+          const ctrl = document.createElement("div");
+          ctrl.className = "timeline-item-controls";
+
+          const dayOptions = Array.from({ length: totalDays }, (_, dIdx) => {
+            const dVal = dIdx + 1;
+            return `<option value="${dVal}" ${dVal === dayNum ? "selected" : ""}>Day ${dVal}</option>`;
+          }).join("");
+
+          ctrl.innerHTML = `
+            <span class="timeline-drag-grip" title="Drag to reorder">&#8942;&#8942;</span>
+            <button type="button" class="tl-move-btn" data-tl-move="up" title="Move earlier">&#8593;</button>
+            <button type="button" class="tl-move-btn" data-tl-move="down" title="Move later">&#8595;</button>
+            <select class="tl-day-select" aria-label="Move to day">${dayOptions}</select>
+          `;
+          li.appendChild(ctrl);
+        } else {
+          const sel = li.querySelector(".tl-day-select");
+          if (sel) sel.value = String(dayNum);
+        }
+      });
+    } finally {
+      isEnhancing = false;
+    }
+  }
+
+  async function persistTimelineOrder() {
+    const items = Array.from(listEl.querySelectorAll(".itinerary-item"));
+    const payloadItems = [];
+    const newActivitiesOrder = [];
+
+    items.forEach((li, idx) => {
+      const id = li.dataset.activityId;
+      const day = Number(li.dataset.tlDay || 1);
+      if (id) {
+        payloadItems.push({ id, day, sort_order: idx });
+        const existing = (appState?.trip?.activities || []).find((a) => a.id === id);
+        if (existing) {
+          existing.day = day;
+          existing.sort_order = idx;
+          newActivitiesOrder.push(existing);
+        }
+      }
+    });
+
+    if (appState?.trip && newActivitiesOrder.length === (appState.trip.activities || []).length) {
+      appState.trip.activities = newActivitiesOrder;
+    }
+
+    decorateTimeline();
+
+    if (!appState?.trip?.id || !payloadItems.length) return;
+    try {
+      await apiRequest(`/trips/${encodeURIComponent(appState.trip.id)}/activities/reorder`, {
+        method: "PUT",
+        body: JSON.stringify({ items: payloadItems }),
+      });
+      // Refresh Route Map pins so numbering reflects new timeline sequence
+      apiRequest(`/trips/${encodeURIComponent(appState.trip.id)}/map`, { method: "GET" }).catch(() => {});
+      showToast("Timeline order saved & map updated!", "success");
+    } catch (err) {
+      showToast(err.message || "Could not save timeline order.", "error");
+    }
+  }
+
+  // HTML5 Drag & Drop Handlers
+  listEl.addEventListener("dragstart", (e) => {
+    const li = e.target.closest(".itinerary-item");
+    if (!li) return;
+    draggedEl = li;
+    li.classList.add("is-dragging");
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", li.dataset.activityId || "item");
+    }
+  });
+
+  listEl.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    const targetLi = e.target.closest(".itinerary-item");
+    listEl.querySelectorAll(".is-drop-target").forEach((el) => el.classList.remove("is-drop-target"));
+    if (targetLi && targetLi !== draggedEl) {
+      targetLi.classList.add("is-drop-target");
+    }
+  });
+
+  listEl.addEventListener("drop", (e) => {
+    e.preventDefault();
+    listEl.querySelectorAll(".is-drop-target").forEach((el) => el.classList.remove("is-drop-target"));
+    const targetLi = e.target.closest(".itinerary-item");
+    if (!draggedEl || !targetLi || draggedEl === targetLi) return;
+
+    // Inherit target's day if dropped onto another day's block
+    if (targetLi.dataset.tlDay) {
+      draggedEl.dataset.tlDay = targetLi.dataset.tlDay;
+      const badge = draggedEl.querySelector(".day-badge, strong");
+      if (badge && /Day\s+\d+/i.test(badge.textContent)) {
+        badge.textContent = badge.textContent.replace(/Day\s+\d+/i, `Day ${targetLi.dataset.tlDay}`);
+      }
+    }
+
+    const rect = targetLi.getBoundingClientRect();
+    const insertAfter = e.clientY > rect.top + rect.height / 2;
+    listEl.insertBefore(draggedEl, insertAfter ? targetLi.nextSibling : targetLi);
+    persistTimelineOrder();
+  });
+
+  listEl.addEventListener("dragend", () => {
+    if (draggedEl) draggedEl.classList.remove("is-dragging");
+    listEl.querySelectorAll(".is-drop-target").forEach((el) => el.classList.remove("is-drop-target"));
+    draggedEl = null;
+  });
+
+  // Touch & Click Controls: Move Up, Move Down, or Change Day
+  listEl.addEventListener("click", (e) => {
+    const moveBtn = e.target.closest("[data-tl-move]");
+    if (!moveBtn) return;
+    e.stopPropagation();
+    const li = moveBtn.closest(".itinerary-item");
+    if (!li) return;
+
+    const items = Array.from(listEl.querySelectorAll(".itinerary-item"));
+    const idx = items.indexOf(li);
+    if (moveBtn.dataset.tlMove === "up" && idx > 0) {
+      const prev = items[idx - 1];
+      li.dataset.tlDay = prev.dataset.tlDay || li.dataset.tlDay;
+      listEl.insertBefore(li, prev);
+      persistTimelineOrder();
+    } else if (moveBtn.dataset.tlMove === "down" && idx < items.length - 1) {
+      const next = items[idx + 1];
+      li.dataset.tlDay = next.dataset.tlDay || li.dataset.tlDay;
+      listEl.insertBefore(li, next.nextSibling);
+      persistTimelineOrder();
+    }
+  });
+
+  listEl.addEventListener("change", (e) => {
+    const daySel = e.target.closest(".tl-day-select");
+    if (!daySel) return;
+    const li = daySel.closest(".itinerary-item");
+    if (!li) return;
+    const newDay = Number(daySel.value || 1);
+    li.dataset.tlDay = String(newDay);
+
+    // Move item to end of chosen day group
+    const items = Array.from(listEl.querySelectorAll(".itinerary-item")).filter((el) => el !== li);
+    const insertBeforeEl = items.find((el) => Number(el.dataset.tlDay || 1) > newDay) || null;
+    listEl.insertBefore(li, insertBeforeEl);
+    persistTimelineOrder();
+  });
+
+  // Observe itinerary updates automatically
+  decorateTimeline();
+  new MutationObserver(() => {
+    if (!isEnhancing) decorateTimeline();
+  }).observe(listEl, { childList: true });
+})();

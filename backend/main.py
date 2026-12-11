@@ -71,6 +71,12 @@ def _parse_allowed_origins() -> list[str]:
 import database
 import models
 models.Base.metadata.create_all(bind=database.engine)
+try:
+    from sqlalchemy import text as _sql_text
+    with database.engine.begin() as _conn:
+        _conn.execute(_sql_text("ALTER TABLE activities ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0"))
+except Exception:
+    pass
 
 app = FastAPI(
     title="NOMAD AI API",
@@ -1144,3 +1150,57 @@ def clone_shared_trip_endpoint(
     db.commit()
     db.refresh(cloned)
     return {"trip_id": cloned.id, "destination": cloned.destination}
+
+from pydantic import BaseModel as _OrderBase, Field as _OrderField
+
+
+class ActivityOrderItem(_OrderBase):
+    id: str = _OrderField(..., min_length=1, max_length=64)
+    day: int = _OrderField(..., ge=1, le=60)
+    sort_order: int = _OrderField(..., ge=0)
+
+
+class ReorderActivitiesRequest(_OrderBase):
+    items: list[ActivityOrderItem] = _OrderField(default_factory=list)
+
+
+ActivityOrderItem.model_rebuild()
+ReorderActivitiesRequest.model_rebuild()
+
+
+@app.put("/api/trips/{trip_id}/activities/reorder", tags=["Activities"])
+def reorder_trip_activities(
+    trip_id: str,
+    payload: ReorderActivitiesRequest,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+) -> dict:
+    """Persists drag-and-drop sequence and cross-day moves in PostgreSQL."""
+    trip = get_trip_or_404(db, trip_id, current_user)
+    by_id = {act.id: act for act in trip.activities}
+
+    for entry in payload.items:
+        target = by_id.get(entry.id)
+        if target:
+            target.day = max(1, min(trip.duration, int(entry.day)))
+            target.sort_order = int(entry.sort_order)
+
+    db.commit()
+    db.refresh(trip)
+
+    ordered = sorted(trip.activities, key=lambda a: (a.day, a.sort_order))
+    return {
+        "trip_id": trip.id,
+        "activities": [
+            {
+                "id": a.id,
+                "day": a.day,
+                "time_slot": a.time_slot,
+                "title": a.title,
+                "category": a.category,
+                "cost": a.cost,
+                "sort_order": a.sort_order,
+            }
+            for a in ordered
+        ],
+    }
