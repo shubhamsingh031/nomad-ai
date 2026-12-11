@@ -1,4 +1,4 @@
-﻿"""
+"""
 NOMAD AI — FastAPI Backend Server (Phase 8 + User Authentication)
 Provides PostgreSQL-backed REST endpoints for user accounts, trips, itineraries,
 budgets, Gemini AI travel planning, and geospatial map/route/weather intelligence.

@@ -285,3 +285,5 @@ class AuthResponse(BaseModel):
 
 class ClaimTripsRequest(BaseModel):
     trip_ids: List[str] = Field(default_factory=list)
+
+ClaimTripsRequest.model_rebuild()

@@ -236,15 +236,42 @@ function updateBackendStatusPill() {
  * Checks if the FastAPI server is reachable at startup.
  */
 async function checkBackendHealth() {
-  try {
-    const health = await apiRequest("/health", { method: "GET" });
-    appState.backendOnline = Boolean(health && health.status === "ok");
-    console.info("NOMAD AI Backend Connected:", health);
-  } catch (error) {
-    appState.backendOnline = false;
-    console.warn("NOMAD AI Backend offline — using local browser storage.", error.message);
+  const pill = document.getElementById("backend-status-pill");
+  if (pill && !appState.backendOnline) {
+    pill.textContent = "Checking API...";
   }
-  updateBackendStatusPill();
+
+  const slowTimer = setTimeout(() => {
+    if (pill && !appState.backendOnline) {
+      pill.textContent = "Waking API (Render)...";
+    }
+  }, 6000);
+
+  const controller = new AbortController();
+  const abortTimer = setTimeout(() => controller.abort(), 25000);
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/health`, {
+      method: "GET",
+      signal: controller.signal,
+    });
+    appState.backendOnline = response.ok;
+  } catch {
+    appState.backendOnline = false;
+  } finally {
+    clearTimeout(slowTimer);
+    clearTimeout(abortTimer);
+    updateBackendStatusPill();
+  }
+
+  if (!appState.backendOnline) {
+    setTimeout(async () => {
+      await checkBackendHealth();
+      if (appState.backendOnline) {
+        await verifyStoredSession();
+      }
+    }, 15000);
+  }
 }
 
 // --------------------------------------------------------------------------
