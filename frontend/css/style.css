@@ -3435,3 +3435,60 @@ body {
     grid-column: span 2;
   }
 }
+
+/* ==================== PART 4: VISA, ENTRY & HEALTH ADVISORY ==================== */
+.visa-advisory-card {
+  border-top: 4px solid #0284c7;
+}
+
+.visa-pill {
+  font-size: 0.78rem;
+  font-weight: 800;
+  padding: 0.34rem 0.82rem;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.visa-pill.is-free {
+  background: rgba(16, 185, 129, 0.16);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+[data-theme="dark"] .visa-pill.is-free {
+  color: #6ee7b7;
+}
+
+.visa-pill.is-evisa {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+[data-theme="dark"] .visa-pill.is-evisa {
+  color: #fcd34d;
+}
+
+.visa-pill.is-embassy {
+  background: rgba(225, 29, 72, 0.14);
+  color: #be123c;
+  border: 1px solid rgba(225, 29, 72, 0.35);
+}
+
+[data-theme="dark"] .visa-pill.is-embassy {
+  color: #fda4af;
+}
+
+@media (max-width: 960px) {
+  #visa-advisory-form .booking-search-grid {
+    grid-template-columns: 1fr 1fr !important;
+  }
+}
+
+@media (max-width: 560px) {
+  #visa-advisory-form .booking-search-grid {
+    grid-template-columns: 1fr !important;
+  }
+}

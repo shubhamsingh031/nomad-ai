@@ -45,6 +45,7 @@
         <a href="#workspace" class="nav-link">Workspace</a>
         <a href="#booking-section" class="nav-link">Bookings</a>
         <a href="#finance-command-section" class="nav-link">FX &amp; Budget</a>
+        <a href="#visa-advisory-section" class="nav-link">Visa &amp; Entry</a>
         <a href="#compare-section" class="nav-link">Compare</a>
         <a href="#map-section" class="nav-link">Route Map</a>
       </nav>
@@ -888,6 +889,106 @@
                 <button type="button" id="fx-sync-budget-btn" class="btn btn-ghost btn-sm">Convert Trip Budget</button>
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PART 4: VISA, ENTRY & HEALTH ADVISORY CHECKER -->
+    <section id="visa-advisory-section" class="booking-section">
+      <div class="container">
+        <div class="card visa-advisory-card">
+          <div class="booking-hub-header">
+            <div>
+              <span class="eyebrow">Immigration, Health &amp; Customs Desk</span>
+              <h2>Visa, Entry &amp; Health Advisory Checker</h2>
+              <p>Check entry rules by passport nationality, required border documents, health notes, and customs thresholds.</p>
+            </div>
+            <span id="visa-status-pill" class="visa-pill is-neutral">Ready to Check</span>
+          </div>
+
+          <form id="visa-advisory-form" class="booking-search-form" novalidate>
+            <div class="booking-search-grid" style="grid-template-columns: 1.1fr 1.2fr 0.7fr 0.9fr auto;">
+              <div class="form-group">
+                <label for="visa-passport-input">Passport Nationality</label>
+                <input type="text" id="visa-passport-input" list="visa-passport-list" value="India" placeholder="e.g., India, USA, UK" required />
+                <datalist id="visa-passport-list">
+                  <option value="India"></option>
+                  <option value="United States"></option>
+                  <option value="United Kingdom"></option>
+                  <option value="European Union"></option>
+                  <option value="United Arab Emirates"></option>
+                  <option value="Singapore"></option>
+                  <option value="Australia"></option>
+                  <option value="Canada"></option>
+                  <option value="Japan"></option>
+                </datalist>
+              </div>
+              <div class="form-group">
+                <label for="visa-dest-input">Destination Country / City</label>
+                <input type="text" id="visa-dest-input" placeholder="e.g., Thailand, Japan, Nepal" required />
+              </div>
+              <div class="form-group">
+                <label for="visa-days-input">Stay (Days)</label>
+                <input type="number" id="visa-days-input" value="5" min="1" max="90" />
+              </div>
+              <div class="form-group">
+                <label for="visa-purpose-select">Purpose</label>
+                <select id="visa-purpose-select">
+                  <option value="tourism">Tourism / Holiday</option>
+                  <option value="business">Business / Conference</option>
+                </select>
+              </div>
+              <div class="form-group" style="display:flex;align-items:flex-end;">
+                <button type="submit" id="visa-check-btn" class="btn btn-primary btn-sm" style="width:100%;">Check Rules</button>
+              </div>
+            </div>
+
+            <div class="booking-search-actions">
+              <button type="button" id="visa-sync-trip-btn" class="btn btn-secondary btn-sm">Sync Destination from Active Trip</button>
+              <button type="button" id="visa-push-checklist-btn" class="btn btn-ghost btn-sm" hidden>+ Add Documents to Trip Checklist</button>
+              <a id="visa-iata-link" href="https://www.iata.org/en/services/compliance/timatic/travel-documentation/" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">IATA Travel Centre &nearr;</a>
+              <span id="visa-inline-status" class="inline-status" role="status" aria-live="polite"></span>
+            </div>
+          </form>
+
+          <div id="visa-results-container" hidden>
+            <div id="visa-summary-banner" class="checkout-preview-box" style="margin-bottom:1rem;"></div>
+
+            <div class="dest-facts-grid" style="margin-bottom:1rem;">
+              <div class="fact-tile"><strong>Entry Category</strong><span id="visa-metric-type">--</span></div>
+              <div class="fact-tile"><strong>Permitted Stay</strong><span id="visa-metric-stay">--</span></div>
+              <div class="fact-tile"><strong>Passport Rule</strong><span id="visa-metric-passport">--</span></div>
+              <div class="fact-tile"><strong>Processing &amp; Fee</strong><span id="visa-metric-fee">--</span></div>
+            </div>
+
+            <div class="booking-results-grid">
+              <article class="booking-option-card">
+                <div>
+                  <span class="booking-provider">Border &amp; Check-In</span>
+                  <h4>Required Entry Documents</h4>
+                  <ul id="visa-docs-list" class="smart-reasons-list"></ul>
+                </div>
+              </article>
+              <article class="booking-option-card">
+                <div>
+                  <span class="booking-provider">Medical &amp; Vaccines</span>
+                  <h4>Health &amp; Insurance Advisory</h4>
+                  <ul id="visa-health-list" class="smart-reasons-list"></ul>
+                </div>
+              </article>
+              <article class="booking-option-card">
+                <div>
+                  <span class="booking-provider">Customs &amp; Currency</span>
+                  <h4>Arrival Declaration Rules</h4>
+                  <ul id="visa-customs-list" class="smart-reasons-list"></ul>
+                </div>
+              </article>
+            </div>
+
+            <p style="font-size:0.78rem;color:var(--text-secondary);margin-top:0.5rem;">
+              Note: Immigration, visa, and health entry rules vary by passport and can change at short notice. Verify requirements with the destination's official embassy or consulate before booking non-refundable travel.
+            </p>
           </div>
         </div>
       </div>

@@ -19,6 +19,7 @@ import ai_service
 import booking_service
 import smart_recommend_service
 import companion_service
+import visa_service
 import destination_service
 import geo_service
 from auth import (
@@ -1338,3 +1339,24 @@ def get_trip_finance_summary(
         "status": status_flag,
         "categories": {k: round(v, 2) for k, v in category_totals.items()},
     }
+
+
+# ---------------------------------------------------------------------------
+# PART 4: VISA, ENTRY & HEALTH ADVISORY ENDPOINT
+# ---------------------------------------------------------------------------
+@app.get("/api/advisory/visa", tags=["Advisory"])
+def get_visa_advisory_endpoint(
+    passport: str = "India",
+    destination: str = "Nepal",
+    days: int = 5,
+    purpose: str = "tourism",
+) -> dict:
+    """Returns visa status, document checklist, health tips, and customs guidance."""
+    if len(destination.strip()) < 2:
+        raise HTTPException(status_code=400, detail="Enter a destination to check visa rules.")
+    return visa_service.check_visa_and_entry_advisory(
+        passport=passport,
+        destination=destination,
+        days=days,
+        purpose=purpose,
+    )

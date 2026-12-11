@@ -4304,3 +4304,121 @@ function initWanderlustFeed() {
   updateFxCalculation();
   refreshBudgetBurnChart();
 })();
+
+// --------------------------------------------------------------------------
+// PART 4: VISA, ENTRY & HEALTH ADVISORY CHECKER
+// --------------------------------------------------------------------------
+(function initVisaAdvisoryChecker() {
+  const form = document.getElementById("visa-advisory-form");
+  const resultsBox = document.getElementById("visa-results-container");
+  if (!form || !resultsBox) return;
+
+  const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  let latestRequiredDocs = [];
+
+  function syncVisaFromTrip() {
+    const t = appState?.trip;
+    const destEl = document.getElementById("visa-dest-input");
+    const daysEl = document.getElementById("visa-days-input");
+    if (destEl) destEl.value = t?.destination || elements?.destination?.value || "Thailand";
+    if (daysEl) daysEl.value = String(t?.duration || elements?.duration?.value || 5);
+  }
+
+  async function runVisaCheck(e) {
+    if (e) e.preventDefault();
+    const passport = (document.getElementById("visa-passport-input")?.value || "India").trim();
+    const destination = (document.getElementById("visa-dest-input")?.value || "").trim();
+    const days = Number(document.getElementById("visa-days-input")?.value || 5);
+    const purpose = document.getElementById("visa-purpose-select")?.value || "tourism";
+    const statusEl = document.getElementById("visa-inline-status");
+    const btn = document.getElementById("visa-check-btn");
+
+    if (!destination) {
+      if (statusEl) {
+        statusEl.textContent = "Enter a destination country or city first.";
+        statusEl.className = "inline-status is-error";
+      }
+      return;
+    }
+
+    if (btn) { btn.disabled = true; btn.textContent = "Checking..."; }
+    if (statusEl) { statusEl.textContent = `Checking entry rules for ${passport} -> ${destination}...`; statusEl.className = "inline-status"; }
+
+    try {
+      const q = new URLSearchParams({ passport, destination, days: String(days), purpose });
+      const data = await apiRequest(`/advisory/visa?${q.toString()}`, { method: "GET" });
+
+      const entryText = data.entry_status || "Check Rules";
+      const pill = document.getElementById("visa-status-pill");
+      if (pill) {
+        pill.textContent = entryText;
+        const low = entryText.toLowerCase();
+        pill.className = "visa-pill " + (
+          low.includes("free") || low.includes("treaty") ? "is-free" :
+          low.includes("embassy") ? "is-embassy" : "is-evisa"
+        );
+      }
+
+      document.getElementById("visa-summary-banner").innerHTML =
+        `<strong>${esc(data.passport)} Passport &rarr; ${esc(data.destination)} (${esc(entryText)})</strong><br/><span>${esc(data.summary || "")}</span>`;
+
+      document.getElementById("visa-metric-type").textContent = entryText;
+      document.getElementById("visa-metric-stay").textContent = data.max_stay || "--";
+      document.getElementById("visa-metric-passport").textContent = data.passport_validity || "--";
+      document.getElementById("visa-metric-fee").textContent = data.processing_and_fee || "--";
+
+      latestRequiredDocs = Array.isArray(data.required_documents) ? data.required_documents : [];
+      document.getElementById("visa-docs-list").innerHTML = latestRequiredDocs.map((d) => `<li>${esc(d)}</li>`).join("");
+      document.getElementById("visa-health-list").innerHTML = (data.health_and_vaccines || []).map((h) => `<li>${esc(h)}</li>`).join("");
+      document.getElementById("visa-customs-list").innerHTML = (data.customs_and_currency || []).map((c) => `<li>${esc(c)}</li>`).join("");
+
+      const pushBtn = document.getElementById("visa-push-checklist-btn");
+      if (pushBtn) pushBtn.hidden = latestRequiredDocs.length === 0;
+
+      resultsBox.hidden = false;
+      if (statusEl) {
+        statusEl.textContent = `Advisory loaded for ${data.destination}.`;
+        statusEl.className = "inline-status is-success";
+      }
+    } catch (err) {
+      if (statusEl) {
+        statusEl.textContent = err.message || "Could not load visa advisory.";
+        statusEl.className = "inline-status is-error";
+      }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Check Rules"; }
+    }
+  }
+
+  form.addEventListener("submit", runVisaCheck);
+
+  document.getElementById("visa-sync-trip-btn")?.addEventListener("click", () => {
+    syncVisaFromTrip();
+    runVisaCheck();
+  });
+
+  document.getElementById("visa-push-checklist-btn")?.addEventListener("click", () => {
+    if (!latestRequiredDocs.length) return;
+    const packingGrid = document.getElementById("packing-grid");
+    if (!packingGrid) return;
+
+    const card = document.createElement("article");
+    card.className = "booking-option-card";
+    card.innerHTML = `
+      <div>
+        <span class="booking-provider">Visa &amp; Border Documents</span>
+        <div style="margin-top:0.5rem;">
+          ${latestRequiredDocs.map((doc) => `
+            <label class="checklist-row">
+              <input type="checkbox" />
+              <span>${esc(doc)}</span>
+            </label>`).join("")}
+        </div>
+      </div>`;
+    packingGrid.prepend(card);
+    document.getElementById("companion-hub-section")?.scrollIntoView({ behavior: "smooth" });
+    showToast("Added border & visa documents to your Packing Checklist!", "success");
+  });
+
+  syncVisaFromTrip();
+})();
